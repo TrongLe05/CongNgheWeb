@@ -38,7 +38,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ hashFiles('backend/**/*.csproj', 'backend/**/*.sln') }}
+          key: ${{ runner.os }}-nuget-${{ hashFiles('backend/**/*.csproj', 'backend/**/*.sln', 'backend/**/*.slnx') }}
           restore-keys: |
             ${{ runner.os }}-nuget-
 
@@ -46,8 +46,8 @@ jobs:
         id: check_backend
         shell: bash
         run: |
-          # Tìm file .sln hoặc .csproj trong thư mục backend
-          if compgen -G "backend/*.sln" > /dev/null || compgen -G "backend/**/*.csproj" > /dev/null; then
+          # Tìm file .sln, .slnx hoặc .csproj trong thư mục backend
+          if compgen -G "backend/*.sln" > /dev/null || compgen -G "backend/*.slnx" > /dev/null || compgen -G "backend/**/*.csproj" > /dev/null; then
             echo "backend_exists=true" >> $GITHUB_OUTPUT
             echo "✅ Backend solution/projects found."
           else
@@ -94,18 +94,26 @@ jobs:
             echo "⚠️ frontend/package.json not found yet. Skipping Next.js steps."
           fi
 
-      - name: Setup Node.js
+      - name: Setup Node.js & Package Manager
         if: steps.check_frontend.outputs.frontend_exists == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install pnpm (if pnpm-lock.yaml exists)
+        if: steps.check_frontend.outputs.frontend_exists == 'true'
+        run: |
+          if [ -f "pnpm-lock.yaml" ]; then
+            corepack enable
+            corepack prepare pnpm@latest --activate
+          fi
 
       - name: Install Dependencies
         if: steps.check_frontend.outputs.frontend_exists == 'true'
         run: |
-          if [ -f "package-lock.json" ]; then
+          if [ -f "pnpm-lock.yaml" ]; then
+            pnpm install --frozen-lockfile
+          elif [ -f "package-lock.json" ]; then
             npm ci
           else
             npm install
@@ -113,15 +121,30 @@ jobs:
 
       - name: Check Linting
         if: steps.check_frontend.outputs.frontend_exists == 'true'
-        run: npm run lint --if-present
+        run: |
+          if [ -f "pnpm-lock.yaml" ]; then
+            pnpm run lint --if-present
+          else
+            npm run lint --if-present
+          fi
 
       - name: Run Tests
         if: steps.check_frontend.outputs.frontend_exists == 'true'
-        run: npm test --if-present
+        run: |
+          if [ -f "pnpm-lock.yaml" ]; then
+            pnpm test --if-present
+          else
+            npm test --if-present
+          fi
 
       - name: Build Next.js Application
         if: steps.check_frontend.outputs.frontend_exists == 'true'
         env:
           NEXT_PUBLIC_API_URL: http://localhost:5000/api/v1
           NODE_ENV: production
-        run: npm run build
+        run: |
+          if [ -f "pnpm-lock.yaml" ]; then
+            pnpm run build
+          else
+            npm run build
+          fi
