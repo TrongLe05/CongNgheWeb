@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="CongNgheWeb.API/CongNgheWeb.API.csproj" />
+  <Project Path="CongNgheWeb.Application/CongNgheWeb.Application.csproj" />
+  <Project Path="CongNgheWeb.Domain/CongNgheWeb.Domain.csproj" />
+  <Project Path="CongNgheWeb.Infrastructure/CongNgheWeb.Infrastructure.csproj" />
+  <Project Path="CongNgheWeb.IntegrationTest/CongNgheWeb.IntegrationTest.csproj" />
+  <Project Path="CongNgheWeb.UnitTest/CongNgheWeb.UnitTest.csproj" />
+</Solution>
