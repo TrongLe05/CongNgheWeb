@@ -1,8 +1,12 @@
 <Solution>
-  <Project Path="CongNgheWeb.API/CongNgheWeb.API.csproj" />
-  <Project Path="CongNgheWeb.Application/CongNgheWeb.Application.csproj" />
-  <Project Path="CongNgheWeb.Domain/CongNgheWeb.Domain.csproj" />
-  <Project Path="CongNgheWeb.Infrastructure/CongNgheWeb.Infrastructure.csproj" />
-  <Project Path="CongNgheWeb.IntegrationTest/CongNgheWeb.IntegrationTest.csproj" />
-  <Project Path="CongNgheWeb.UnitTest/CongNgheWeb.UnitTest.csproj" />
+  <Folder Name="/src/">
+    <Project Path="CongNgheWeb.API/CongNgheWeb.API.csproj" />
+    <Project Path="CongNgheWeb.Application/CongNgheWeb.Application.csproj" />
+    <Project Path="CongNgheWeb.Domain/CongNgheWeb.Domain.csproj" />
+    <Project Path="CongNgheWeb.Infrastructure/CongNgheWeb.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="CongNgheWeb.IntegrationTest/CongNgheWeb.IntegrationTest.csproj" />
+    <Project Path="CongNgheWeb.UnitTest/CongNgheWeb.UnitTest.csproj" />
+  </Folder>
 </Solution>
