@@ -1,0 +1,127 @@
+name: Continuous Integration (CI)
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+    branches:
+      - main
+      - develop
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ====================================================================
+  # BACKEND CI (.NET 10 Clean Architecture)
+  # ====================================================================
+  backend-ci:
+    name: Backend CI (.NET 10)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            9.0.x
+          include-prerelease: true
+
+      - name: Cache NuGet Packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('backend/**/*.csproj', 'backend/**/*.sln') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Check Backend Projects & Run Build
+        id: check_backend
+        shell: bash
+        run: |
+          # Tìm file .sln hoặc .csproj trong thư mục backend
+          if compgen -G "backend/*.sln" > /dev/null || compgen -G "backend/**/*.csproj" > /dev/null; then
+            echo "backend_exists=true" >> $GITHUB_OUTPUT
+            echo "✅ Backend solution/projects found."
+          else
+            echo "backend_exists=false" >> $GITHUB_OUTPUT
+            echo "⚠️ No .sln or .csproj found in backend directory yet. Skipping .NET steps."
+          fi
+
+      - name: Restore Dependencies
+        if: steps.check_backend.outputs.backend_exists == 'true'
+        run: dotnet restore backend
+
+      - name: Build Solution
+        if: steps.check_backend.outputs.backend_exists == 'true'
+        run: dotnet build backend --no-restore --configuration Release
+
+      - name: Run Tests
+        if: steps.check_backend.outputs.backend_exists == 'true'
+        run: dotnet test backend --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage"
+
+  # ====================================================================
+  # FRONTEND CI (Next.js)
+  # ====================================================================
+  frontend-ci:
+    name: Frontend CI (Next.js)
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Check Frontend Project
+        id: check_frontend
+        shell: bash
+        run: |
+          if [ -f "frontend/package.json" ]; then
+            echo "frontend_exists=true" >> $GITHUB_OUTPUT
+            echo "✅ frontend/package.json found."
+          else
+            echo "frontend_exists=false" >> $GITHUB_OUTPUT
+            echo "⚠️ frontend/package.json not found yet. Skipping Next.js steps."
+          fi
+
+      - name: Setup Node.js
+        if: steps.check_frontend.outputs.frontend_exists == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Dependencies
+        if: steps.check_frontend.outputs.frontend_exists == 'true'
+        run: |
+          if [ -f "package-lock.json" ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Check Linting
+        if: steps.check_frontend.outputs.frontend_exists == 'true'
+        run: npm run lint --if-present
+
+      - name: Run Tests
+        if: steps.check_frontend.outputs.frontend_exists == 'true'
+        run: npm test --if-present
+
+      - name: Build Next.js Application
+        if: steps.check_frontend.outputs.frontend_exists == 'true'
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:5000/api/v1
+          NODE_ENV: production
+        run: npm run build

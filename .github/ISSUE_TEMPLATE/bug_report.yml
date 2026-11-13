@@ -1,0 +1,73 @@
+name: 🐛 Báo Cáo Lỗi (Bug Report)
+description: Báo cáo một lỗi hoặc sự cố không mong muốn trong dự án
+title: "[BUG]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Cảm ơn bạn đã dành thời gian báo cáo sự cố! Vui lòng cung cấp chi tiết thông tin bên dưới để team có thể tái hiện và khắc phục nhanh chóng.
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Thành phần bị lỗi
+      description: Vui lòng chọn thành phần xảy ra sự cố
+      options:
+        - Frontend (Next.js / UI)
+        - Backend (.NET 10 API / Domain / Application / Infra)
+        - Database / Migration
+        - CI/CD / Docker / Tooling
+        - Khác
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Mô tả chi tiết lỗi
+      description: Mô tả rõ ràng về hành vi lỗi đang xảy ra
+      placeholder: Lỗi gì đã xảy ra?
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Các bước tái hiện lỗi (Steps to Reproduce)
+      description: Các bước cụ thể để tái hiện lại lỗi
+      placeholder: |
+        1. Đi tới trang '...'
+        2. Nhấn vào nút '...'
+        3. Gửi payload '...'
+        4. Quan sát thấy lỗi xuất hiện
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Kết quả mong đợi (Expected Behavior)
+      description: Bạn mong đợi điều gì sẽ xảy ra?
+      placeholder: Hệ thống nên hiển thị thông báo thành công thay vì HTTP 500...
+    validations:
+      required: true
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Ảnh chụp màn hình / Logs / Stack trace
+      description: Đính kèm ảnh chụp màn hình hoặc dán log lỗi từ console/terminal
+      placeholder: Dán stack trace hoặc kéo thả ảnh vào đây...
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Checklist xác nhận
+      options:
+        - label: Tôi đã tìm kiếm trong các Issue hiện tại và không thấy lỗi tương tự đã được báo cáo.
+          required: true
+        - label: Tôi đã kiểm tra kỹ trên phiên bản mới nhất của nhánh `develop`.
+          required: false

@@ -1,0 +1,59 @@
+name: 💡 Đề Xuất Tính Năng (Feature Request)
+description: Đề xuất một tính năng, cải tiến hoặc ý tưởng mới cho dự án
+title: "[FEAT]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Cảm ơn bạn đã đóng góp ý tưởng phát triển cho dự án! Hãy điền các thông tin dưới đây để mọi người cùng thảo luận.
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Thành phần đề xuất
+      description: Tính năng này thuộc phạm vi nào?
+      options:
+        - Frontend (Next.js / UI)
+        - Backend (.NET 10 API / Business Logic)
+        - Database / Architecture
+        - DevOps / Tooling
+        - Toàn hệ thống (Fullstack)
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Vấn đề cần giải quyết (Problem Statement)
+      description: Tính năng này giải quyết nỗi đau hoặc vấn đề gì của người dùng / lập trình viên?
+      placeholder: Hiện tại người dùng chưa thể... hoặc gặp khó khăn khi...
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Giải pháp đề xuất (Proposed Solution)
+      description: Mô tả chi tiết tính năng bạn muốn thêm vào và cách thức hoạt động
+      placeholder: Thêm chức năng ... cho phép người dùng ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Các phương án thay thế đã xem xét (Alternatives Considered)
+      description: Có giải pháp thay thế nào khác không và vì sao giải pháp này tối ưu hơn?
+      placeholder: Có thể sử dụng thư viện X nhưng giải pháp Y nhẹ hơn...
+    validations:
+      required: false
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Ngữ cảnh hoặc tài liệu tham khảo bổ sung (Additional Context)
+      description: Mockups, tài liệu thiết kế Figma, API specs hoặc bài viết tham khảo
+      placeholder: Kéo thả file mockups hoặc dán link tài liệu tham khảo tại đây...
+    validations:
+      required: false

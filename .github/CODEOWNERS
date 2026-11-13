@@ -1,0 +1,23 @@
+# ====================================================================
+# CODEOWNERS Configuration
+# For more info: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+# Thay thế '@your-github-username' hoặc '@your-org/team-name' bằng username thực tế
+# ====================================================================
+
+# Người chịu trách nhiệm mặc định cho toàn bộ repository
+*                       @your-github-username
+
+# Backend (.NET 10 Clean Architecture)
+/backend/               @backend-lead @your-github-username
+/backend/src/Domain/    @domain-expert @your-github-username
+
+# Frontend (Next.js & UI Components)
+/frontend/              @frontend-lead @your-github-username
+
+# CI/CD, DevOps, Docker & GitHub configuration
+/.github/               @devops-lead @your-github-username
+/.github/workflows/     @devops-lead @your-github-username
+docker-compose*.yml     @devops-lead @your-github-username
+.editorconfig           @your-github-username
+.gitattributes          @your-github-username
+.gitignore              @your-github-username

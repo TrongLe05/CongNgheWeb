@@ -1,2 +1,97 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# ====================================================================
+# Line Endings & Normalization
+# ====================================================================
+# Set default behavior to automatically normalize line endings to LF on commit
+* text=auto eol=lf
+
+# Windows specific scripts require CRLF
+*.bat           text eol=crlf
+*.cmd           text eol=crlf
+*.ps1           text eol=crlf
+
+# Unix / Linux scripts require LF
+*.sh            text eol=lf
+*.bash          text eol=lf
+
+# ====================================================================
+# Code & Documentation Formatting / Diffing
+# ====================================================================
+*.cs            text diff=csharp
+*.csx           text diff=csharp
+*.json          text
+*.json5         text
+*.xml           text
+*.props         text
+*.targets       text
+*.csproj        text
+*.sln           text merge=union eol=crlf
+
+*.js            text
+*.jsx           text
+*.ts            text
+*.tsx           text
+*.mjs           text
+*.cjs           text
+*.css           text
+*.scss          text
+*.html          text
+*.md            text
+*.mdx           text
+*.yml           text
+*.yaml          text
+*.sql           text
+
+# ====================================================================
+# Binary Files (prevent Git from corrupting them)
+# ====================================================================
+# Archives
+*.7z            binary
+*.gz            binary
+*.tar           binary
+*.zip           binary
+
+# Images
+*.png           binary
+*.jpg           binary
+*.jpeg          binary
+*.gif           binary
+*.ico           binary
+*.webp          binary
+*.svg           text
+*.ai            binary
+*.psd           binary
+
+# Fonts
+*.woff          binary
+*.woff2         binary
+*.eot           binary
+*.ttf           binary
+*.otf           binary
+
+# Compiled / Executables
+*.dll           binary
+*.exe           binary
+*.pdb           binary
+*.so            binary
+*.dylib         binary
+*.wasm          binary
+*.nupkg         binary
+*.snupkg        binary
+
+# Documents
+*.pdf           binary
+*.doc           binary
+*.docx          binary
+*.xls           binary
+*.xlsx          binary
+*.ppt           binary
+*.pptx          binary
+
+# ====================================================================
+# GitHub Linguist Overrides (Stats & Collapsing)
+# ====================================================================
+*.min.js        linguist-generated=true
+*.min.css       linguist-generated=true
+package-lock.json linguist-generated=true
+pnpm-lock.yaml  linguist-generated=true
+yarn.lock       linguist-generated=true
