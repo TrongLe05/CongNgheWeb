@@ -1,0 +1,15 @@
+# Testcase — Plan 6 (Điểm Danh GPS Thông Minh, SignalR Real-Time & Thông Báo)
+
+| Mã TC | Chức năng | Kịch bản / Dữ liệu đầu vào | Kết quả kỳ vọng |
+| :--- | :--- | :--- | :--- |
+| **TC6-01** | Mở phiên điểm danh chính | Cán bộ/BTC bấm Mở điểm danh (`MAIN_ATTENDANCE`) | Trả `201 Created`, đẩy SignalR `AttendanceSessionOpened` tới toàn bộ SV đang mở trang hoạt động. |
+| **TC6-02** | Điểm danh GPS hợp lệ | 20 SV bấm điểm danh ở tọa độ cách tâm địa điểm 25m (`radius = 100m`), cách nhau < 30m | Tất cả ghi nhận `status = VALID`; không có ca bất thường. |
+| **TC6-03** | Phát hiện ngoài bán kính | SV bấm điểm danh ở tọa độ cách tâm địa điểm 180m (`radius = 100m`) | Trả `200 OK`, lưu `status = ANOMALY_PENDING`, `anomaly_reason = "OUT_OF_VENUE_RADIUS"`. |
+| **TC6-04** | So cụm GPS outlier `> 100m` | 50 SV tập trung tại 1 cụm; 1 SV cách tâm cụm median `135m` (dù vẫn trong bán kính rộng 200m) | Thuật toán median centroid không bị lệch; SV đó bị gắn `ANOMALY_PENDING`, `anomaly_reason = "CLUSTER_OUTLIER (>100m)"`. |
+| **TC6-05** | Chống kéo lệch & Re-evaluate `< 5` mẫu | 1 SV giả mạo check-in đầu tiên (lúc mới có 1 mẫu → tạm `VALID`), sau đó 50 SV thật check-in đúng chỗ; BTC gọi `POST /attendance-sessions/{sid}/close` | Khi đóng phiên, `AnalyzeCluster` chạy lại toàn phiên → tâm cụm median nằm ở 50 SV thật, SV giả mạo check-in sớm tự động chuyển từ `VALID` sang `ANOMALY_PENDING` (`CLUSTER_OUTLIER (>100m)`). |
+| **TC6-06** | Điểm danh dự phòng QR | SV lỗi GPS quét mã QR tĩnh của phiên (`method = QR`, đúng `qrToken`) | Bỏ qua bước kiểm tra GPS, ghi nhận `status = VALID`. |
+| **TC6-07** | SV không đăng ký cố điểm danh | SV không có trong `REGISTERED`/`MANDATORY` gọi check-in | Trả `403 Forbidden` (`ProblemDetails`). |
+| **TC6-08** | BTC quên mở phiên (`AUTO_FALLBACK`) | Hoạt động qua `end_time` mà chưa có bất kỳ phiên điểm danh nào | `AttendanceSettlementWorker` tự tạo phiên `AUTO_FALLBACK` (`PENDING_APPROVAL`), **chưa cộng ngày CTXH**, gửi thông báo nhắc BTC vào duyệt chốt. |
+| **TC6-09** | Chốt cộng ngày & Bảo vệ `EXCUSED`/`CANCEL_PENDING` | Chạy `AttendanceSettlementWorker` 2 lần liên tiếp sau khi kết thúc hoạt động có SV `VALID`, `ANOMALY_PENDING`, `EXCUSED`, `CANCEL_PENDING`, và `REGISTERED` không điểm danh | `VALID` cộng đúng 1 lần (`COMPLETED`); `ANOMALY_PENDING`, `EXCUSED`, `CANCEL_PENDING` **không bị đánh `ABSENT`**; chỉ `REGISTERED` không điểm danh mới chuyển `ABSENT` + `ABSENT_WARNING`. |
+| **TC6-10** | Khiếu nại quên bấm điểm danh & Thu hồi cảnh báo | SV bị `ABSENT` (đã có `ABSENT_WARNING`) gửi khiếu nại kèm ảnh minh chứng vào `evidences/` → BTC duyệt `approved = true` | Khiếu nại duyệt → tự động đánh dấu `ABSENT_WARNING` (`is_revoked = true`), cộng `APPEAL_APPROVED` vào `social_work_ledger` (không lỗi UNIQUE) và chuyển đăng ký sang `COMPLETED`. |
+| **TC6-11** | Thông báo In-app Real-time | Phát sinh sự kiện duyệt hoạt động / cộng ngày CTXH / mở điểm danh | Lưu vào `notifications` và đẩy ngay `NotificationReceived` qua SignalR tới đúng `user:{userId}`. |

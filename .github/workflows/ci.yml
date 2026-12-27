@@ -86,7 +86,7 @@ jobs:
         id: check_frontend
         shell: bash
         run: |
-          if [ -f "frontend/package.json" ]; then
+          if [ -f "package.json" ]; then
             echo "frontend_exists=true" >> $GITHUB_OUTPUT
             echo "✅ frontend/package.json found."
           else
@@ -105,7 +105,7 @@ jobs:
         run: |
           if [ -f "pnpm-lock.yaml" ]; then
             corepack enable
-            corepack prepare pnpm@latest --activate
+            corepack prepare pnpm@12.18.0 --activate
           fi
 
       - name: Install Dependencies
@@ -123,7 +123,7 @@ jobs:
         if: steps.check_frontend.outputs.frontend_exists == 'true'
         run: |
           if [ -f "pnpm-lock.yaml" ]; then
-            pnpm run lint --if-present
+            pnpm --if-present run lint
           else
             npm run lint --if-present
           fi
@@ -132,7 +132,7 @@ jobs:
         if: steps.check_frontend.outputs.frontend_exists == 'true'
         run: |
           if [ -f "pnpm-lock.yaml" ]; then
-            pnpm test --if-present
+            pnpm --if-present test
           else
             npm test --if-present
           fi
