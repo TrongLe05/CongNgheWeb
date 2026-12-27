@@ -20,15 +20,15 @@ services:
         sync: false
       - key: Supabase__StorageBucket
         value: ctxh-storage
-      - key: JwtSettings__Secret
+      - key: Jwt__Secret
         sync: false
-      - key: JwtSettings__Issuer
-        value: CongNgheWebAPI
-      - key: JwtSettings__Audience
-        value: CongNgheWebClient
-      - key: JwtSettings__ExpiryMinutes
+      - key: Jwt__Issuer
+        value: CongNgheWeb.API
+      - key: Jwt__Audience
+        value: CongNgheWeb.Client
+      - key: Jwt__AccessTokenExpiryMinutes
         value: "120"
-      - key: JwtSettings__RefreshTokenExpiryDays
+      - key: Jwt__RefreshTokenExpiryDays
         value: "7"
       - key: Smtp__Host
         value: smtp.gmail.com

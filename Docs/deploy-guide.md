@@ -42,7 +42,7 @@ Dự án đã có sẵn [`render.yaml`](../render.yaml) và [`backend/Dockerfile
    - `Supabase__Url`
    - `Supabase__ServiceRoleKey`
    - `Supabase__StorageBucket=ctxh-storage`
-   - `JwtSettings__Secret` *(>= 32 ký tự)*
+   - `Jwt__Secret` *(>= 32 ký tự)*
    - `Smtp__Username`, `Smtp__Password`, `Smtp__FromEmail`
    - `Cors__AllowedOrigins` *(URL domain Frontend Vercel, cách nhau dấu phẩy)*
 4. Kiểm tra health check: mở `https://api.cnw.tomhum07.me/health` → trả về `200 OK` `{ "status": "Healthy", "database": "Connected", ... }`.
