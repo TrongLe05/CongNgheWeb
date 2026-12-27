@@ -12,7 +12,7 @@
 | Thành phần | Công nghệ / Tiêu chuẩn áp dụng |
 | :--- | :--- |
 | **Backend (`backend/`)** | ASP.NET Core Web API (`.NET 10`), Clean Architecture, SOLID, Repository + Unit of Work |
-| **Cơ sở dữ liệu & ORM** | **PostgreSQL** kết hợp Hybrid ORM: **Entity Framework Core** + **Dapper** |
+| **Cơ sở dữ liệu & Lưu trữ** | **PostgreSQL trên Supabase** (kèm Postgres local trong Docker Compose cho dev/test) kết hợp Hybrid ORM: **Entity Framework Core** + **Dapper**; lưu trữ tệp tin trên **Supabase Storage** (1 bucket `ctxh-storage` chia thư mục `avatars/`, `covers/`, `evidences/`). |
 | **Thiết kế API** | RESTful (endpoint danh từ số nhiều, HTTP Status Code chuẩn, Pagination/Filtering/Sorting, `ProblemDetails`), Tài liệu API: **Swagger / OpenAPI / Scalar** (`/scalar/v1`) |
 | **Bảo mật & Phân quyền** | **JWT Authentication**, **BCrypt** (hash mật khẩu), **RBAC + Phân quyền động (Dynamic RBAC)** |
 | **Logging & Kiểm thử BE** | **Serilog**, **xUnit + Moq** (viết test thực chất, kiểm tra edge cases, tránh "an toàn ảo") |
@@ -112,7 +112,7 @@ CongNgheWeb/
 | **`superpowers`** | Chuẩn hóa quy trình làm việc của AI Agent: lên ý tưởng (`brainstorming`), viết và thực thi kế hoạch (`writing-plans`, `executing-plans`), phát triển hướng kiểm thử (`test-driven-development`), gỡ lỗi có hệ thống (`systematic-debugging`), kiểm chứng trước khi báo hoàn thành (`verification-before-completion`), review code và làm việc trên `git worktree`. |
 | **`vercel`** (`vercel-plugin`) | Tối ưu ứng dụng **Next.js / React**: áp dụng 70 quy tắc hiệu năng (`react-best-practices`), quản lý biến môi trường (`env-vars`), cấu hình deploy/CI-CD (`deployments-cicd`), caching (`cdn-caching`), xác thực (`auth`) và kiểm chứng luồng end-to-end (`verification`). |
 | **`github`** | Tương tác trực tiếp với GitHub: tạo/review Pull Request, quản lý Issues, kiểm tra trạng thái và log của GitHub Actions CI/CD. |
-| **`supabase`** | Quản trị cơ sở dữ liệu **PostgreSQL** (nếu host DB trên Supabase hoặc dùng công cụ của Supabase): xem bảng/schema, chạy migration, thực thi SQL kiểm tra dữ liệu, tối ưu truy vấn Postgres (`supabase-postgres-best-practices`), kiểm tra advisors bảo mật & hiệu năng. |
+| **`supabase`** | **Bắt buộc sử dụng trong dự án:** Quản trị cơ sở dữ liệu **PostgreSQL trên Supabase** và **Supabase Storage** (1 bucket `ctxh-storage` chia thư mục `avatars/`, `covers/`, `evidences/`): xem bảng/schema, chạy migration, thực thi SQL kiểm tra dữ liệu, tối ưu truy vấn Postgres (`supabase-postgres-best-practices`), kiểm tra advisors bảo mật & hiệu năng. |
 
 ### 4.3. Plugins cần thiết cho phát triển & kiểm thử Web
 | Plugin / Skill | Mục đích & Lợi ích cho dự án |
