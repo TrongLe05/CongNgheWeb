@@ -1,4 +1,5 @@
 using CongNgheWeb.Application.Common.Interfaces;
+using CongNgheWeb.Application.Features.Activities.Services;
 using CongNgheWeb.Application.Features.Auth.Services;
 using CongNgheWeb.Application.Features.Catalogs.Services;
 using CongNgheWeb.Application.Features.Roles.Services;
@@ -44,6 +45,9 @@ public static class DependencyInjection
         services.AddScoped<IRoleService, RoleService>();
         services.AddScoped<ICatalogRepository, CatalogRepository>();
         services.AddScoped<ICatalogService, CatalogService>();
+        services.AddScoped<IActivityRepository, ActivityRepository>();
+        services.AddScoped<IActivityService, ActivityService>();
+        services.AddScoped<IActivityLifecycleProcessor, ActivityLifecycleProcessor>();
 
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.SectionName));
