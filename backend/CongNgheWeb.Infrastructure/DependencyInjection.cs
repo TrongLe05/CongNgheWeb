@@ -1,8 +1,12 @@
 using CongNgheWeb.Application.Common.Interfaces;
+using CongNgheWeb.Application.Features.Audit.Services;
 using CongNgheWeb.Application.Features.Auth.Services;
 using CongNgheWeb.Application.Features.Catalogs.Services;
+using CongNgheWeb.Application.Features.Reports.Services;
 using CongNgheWeb.Application.Features.Roles.Services;
+using CongNgheWeb.Infrastructure.Audit;
 using CongNgheWeb.Infrastructure.Email;
+using CongNgheWeb.Infrastructure.ImportExport;
 using CongNgheWeb.Infrastructure.Persistence;
 using CongNgheWeb.Infrastructure.Security;
 using CongNgheWeb.Infrastructure.Services;
@@ -44,6 +48,11 @@ public static class DependencyInjection
         services.AddScoped<IRoleService, RoleService>();
         services.AddScoped<ICatalogRepository, CatalogRepository>();
         services.AddScoped<ICatalogService, CatalogService>();
+        services.AddScoped<IAuditQueryRepository, DapperAuditQueryRepository>();
+        services.AddScoped<IAuditQueryService, AuditQueryService>();
+        services.AddScoped<IReportRepository, DapperReportRepository>();
+        services.AddSingleton<ISocialWorkReportExporter, SocialWorkReportExporter>();
+        services.AddScoped<IReportService, ReportService>();
 
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.SectionName));
@@ -57,7 +66,7 @@ public static class DependencyInjection
 
         // Default no-op implementations for cross-module interfaces (overridden in Plans 5, 6, 7)
         services.AddSingleton<IRealtimePublisher, NoOpRealtimePublisher>();
-        services.AddScoped<IAuditWriter, NoOpAuditWriter>();
+        services.AddScoped<IAuditWriter, EfAuditWriter>();
         services.AddScoped<IMandatoryAssignmentService, NoOpMandatoryAssignmentService>();
 
         return services;
