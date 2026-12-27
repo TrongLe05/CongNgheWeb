@@ -1,5 +1,7 @@
 using CongNgheWeb.Application.Common.Interfaces;
 using CongNgheWeb.Application.Features.Auth.Services;
+using CongNgheWeb.Application.Features.Catalogs.Services;
+using CongNgheWeb.Application.Features.Roles.Services;
 using CongNgheWeb.Application.Features.Users.Services;
 using CongNgheWeb.Infrastructure.Email;
 using CongNgheWeb.Infrastructure.ImportExport;
@@ -40,6 +42,10 @@ public static class DependencyInjection
         services.AddScoped<IAuthRepository, AuthRepository>();
         services.AddScoped<IUserAccessProvider, UserAccessProvider>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IRoleRepository, RoleRepository>();
+        services.AddScoped<IRoleService, RoleService>();
+        services.AddScoped<ICatalogRepository, CatalogRepository>();
+        services.AddScoped<ICatalogService, CatalogService>();
         services.AddScoped<IUserManagementRepository, UserManagementRepository>();
         services.AddSingleton<IDefaultPasswordGenerator, DefaultPasswordGenerator>();
         services.AddSingleton<IStudentImportParser, StudentImportParser>();
