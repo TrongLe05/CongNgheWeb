@@ -29,14 +29,21 @@ export class ApiError extends Error {
 }
 
 type TokenProvider = () => string | null;
+type RefreshHandler = () => Promise<string | null>;
 
 let accessTokenProvider: TokenProvider = () => {
   if (typeof window === "undefined") return null;
   return window.localStorage.getItem("ctxh_access_token");
 };
 
+let unauthorizedRefreshHandler: RefreshHandler | null = null;
+
 export function setAccessTokenProvider(provider: TokenProvider) {
   accessTokenProvider = provider;
+}
+
+export function setUnauthorizedRefreshHandler(handler: RefreshHandler | null) {
+  unauthorizedRefreshHandler = handler;
 }
 
 const API_BASE_URL = (
@@ -67,7 +74,8 @@ async function parseErrorResponse(response: Response): Promise<ProblemDetails> {
 
 export async function apiRequest<T>(
   path: string,
-  options: ApiRequestOptions = {}
+  options: ApiRequestOptions = {},
+  isRetry = false
 ): Promise<T> {
   const { body, headers: customHeaders, skipAuth = false, ...rest } = options;
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
@@ -97,6 +105,20 @@ export async function apiRequest<T>(
           ? (body as FormData)
           : JSON.stringify(body),
   });
+
+  if (
+    response.status === 401 &&
+    !skipAuth &&
+    !isRetry &&
+    unauthorizedRefreshHandler
+  ) {
+    const nextToken = await unauthorizedRefreshHandler();
+    if (nextToken) {
+      const retryHeaders = new Headers(customHeaders);
+      retryHeaders.set("Authorization", `Bearer ${nextToken}`);
+      return apiRequest<T>(path, { ...options, headers: retryHeaders }, true);
+    }
+  }
 
   if (!response.ok) {
     const problem = await parseErrorResponse(response);

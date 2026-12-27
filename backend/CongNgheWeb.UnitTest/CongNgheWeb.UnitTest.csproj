@@ -19,6 +19,7 @@
     <ProjectReference Include="..\CongNgheWeb.Application\CongNgheWeb.Application.csproj" />
     <ProjectReference Include="..\CongNgheWeb.Domain\CongNgheWeb.Domain.csproj" />
     <ProjectReference Include="..\CongNgheWeb.Infrastructure\CongNgheWeb.Infrastructure.csproj" />
+    <ProjectReference Include="..\CongNgheWeb.API\CongNgheWeb.API.csproj" />
   </ItemGroup>
 
   <ItemGroup>

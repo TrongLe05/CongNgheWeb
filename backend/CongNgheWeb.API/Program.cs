@@ -1,14 +1,24 @@
+using System.Text;
+using System.Text.Json;
+using System.Threading.RateLimiting;
+using CongNgheWeb.API.Authorization;
 using CongNgheWeb.API.Middleware;
 using CongNgheWeb.Application.Common.Interfaces;
 using CongNgheWeb.Infrastructure;
 using CongNgheWeb.Infrastructure.Persistence;
+using CongNgheWeb.Infrastructure.Security;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
 using Serilog;
 
 Log.Logger = new LoggerConfiguration()
     .WriteTo.Console()
-    .CreateBootstrapLogger();
+    .CreateLogger();
 
 try
 {
@@ -23,6 +33,9 @@ try
 
     builder.Services.AddControllers();
     builder.Services.AddOpenApi();
+    builder.Services.AddMemoryCache();
+    builder.Services.AddHttpContextAccessor();
+
     builder.Services.AddProblemDetails(options =>
     {
         options.CustomizeProblemDetails = ctx =>
@@ -39,7 +52,8 @@ try
         options.KnownProxies.Clear();
     });
 
-    var allowedOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? "http://localhost:3000,http://127.0.0.1:3000")
+    var allowedOrigins = (builder.Configuration["Cors:AllowedOrigins"]
+        ?? "http://localhost:3000,http://127.0.0.1:3000,https://trongle05.app,https://www.trongle05.app")
         .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     builder.Services.AddCors(options =>
@@ -55,6 +69,90 @@ try
 
     builder.Services.AddInfrastructure(builder.Configuration);
 
+    // JWT Bearer Authentication
+    var jwtSection = builder.Configuration.GetSection(JwtOptions.SectionName);
+    var jwtOptions = jwtSection.Get<JwtOptions>() ?? new JwtOptions();
+    var defaultDevSecret = new JwtOptions().Secret;
+    if (!builder.Environment.IsDevelopment() &&
+        (string.IsNullOrWhiteSpace(jwtOptions.Secret) ||
+         string.Equals(jwtOptions.Secret, defaultDevSecret, StringComparison.Ordinal) ||
+         Encoding.UTF8.GetByteCount(jwtOptions.Secret) < 32))
+    {
+        throw new InvalidOperationException(
+            "Jwt:Secret must be explicitly configured with at least 32 bytes outside Development.");
+    }
+    var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.Secret));
+
+    builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+        .AddJwtBearer(options =>
+        {
+            options.MapInboundClaims = false;
+            options.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidateAudience = true,
+                ValidateLifetime = true,
+                ValidateIssuerSigningKey = true,
+                ValidIssuer = jwtOptions.Issuer,
+                ValidAudience = jwtOptions.Audience,
+                IssuerSigningKey = signingKey,
+                ClockSkew = TimeSpan.FromSeconds(30)
+            };
+        });
+
+    // Dynamic RBAC Authorization + IMemoryCache (TTL 2 minutes)
+    builder.Services.AddSingleton(sp => new UserAccessCacheService(
+        sp.GetRequiredService<IMemoryCache>(),
+        sp.GetRequiredService<IServiceScopeFactory>()));
+    builder.Services.AddSingleton<IUserAccessCacheService>(sp => sp.GetRequiredService<UserAccessCacheService>());
+    builder.Services.AddSingleton<IPermissionCacheInvalidator>(sp => sp.GetRequiredService<UserAccessCacheService>());
+    builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
+    builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
+    builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+    builder.Services.AddAuthorization();
+
+    // Rate Limiting: 5 requests / 1 minute for login, forgot-password/otp, reset-password
+    builder.Services.AddRateLimiter(options =>
+    {
+        options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+        options.OnRejected = async (context, cancellationToken) =>
+        {
+            var problem = new ProblemDetails
+            {
+                Status = StatusCodes.Status429TooManyRequests,
+                Title = "Too Many Requests",
+                Detail = "Bạn đã thao tác quá nhiều lần. Vui lòng thử lại sau 1 phút.",
+                Instance = context.HttpContext.Request.Path
+            };
+            problem.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
+
+            context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            await context.HttpContext.Response.WriteAsJsonAsync(
+                problem,
+                options: null,
+                contentType: "application/problem+json",
+                cancellationToken: cancellationToken);
+        };
+
+        options.AddPolicy("AuthSensitive", httpContext =>
+        {
+            var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            var path = httpContext.Request.Path.Value?.ToLowerInvariant() ?? string.Empty;
+            var identifier = httpContext.Items.TryGetValue("RateLimitIdentifier", out var idObj) && idObj is string idStr && !string.IsNullOrWhiteSpace(idStr)
+                ? idStr
+                : "anon";
+            var partitionKey = $"{ip}:{path}:{identifier}";
+
+            return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            });
+        });
+    });
+
     var app = builder.Build();
 
     app.UseForwardedHeaders();
@@ -68,6 +166,49 @@ try
     }
 
     app.UseCors("DefaultCors");
+
+    // Extract identifier/email for IP + identifier rate-limit partitioning on auth endpoints
+    app.Use(async (context, next) =>
+    {
+        var path = context.Request.Path.Value ?? string.Empty;
+        if (HttpMethods.IsPost(context.Request.Method) &&
+            (path.Equals("/api/v1/auth/login", StringComparison.OrdinalIgnoreCase) ||
+             path.Equals("/api/v1/auth/forgot-password/otp", StringComparison.OrdinalIgnoreCase) ||
+             path.Equals("/api/v1/auth/reset-password", StringComparison.OrdinalIgnoreCase)) &&
+            context.Request.ContentLength is > 0 and <= 4096)
+        {
+            context.Request.EnableBuffering();
+            try
+            {
+                using var doc = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    if (doc.RootElement.TryGetProperty("identifier", out var idProp) && idProp.ValueKind == JsonValueKind.String)
+                    {
+                        context.Items["RateLimitIdentifier"] = idProp.GetString()?.Trim().ToLowerInvariant();
+                    }
+                    else if (doc.RootElement.TryGetProperty("email", out var emailProp) && emailProp.ValueKind == JsonValueKind.String)
+                    {
+                        context.Items["RateLimitIdentifier"] = emailProp.GetString()?.Trim().ToLowerInvariant();
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore malformed JSON; model binding will handle 400
+            }
+            finally
+            {
+                context.Request.Body.Position = 0;
+            }
+        }
+
+        await next();
+    });
+
+    app.UseRateLimiter();
+    app.UseAuthentication();
+    app.UseMiddleware<ForcePasswordChangeMiddleware>();
     app.UseAuthorization();
 
     app.MapGet("/health", async (IDbHealthChecker dbHealthChecker, CancellationToken ct) =>

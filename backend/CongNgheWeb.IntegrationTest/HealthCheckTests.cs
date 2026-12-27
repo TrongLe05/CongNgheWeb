@@ -54,6 +54,7 @@ public class HealthCheckTests : IClassFixture<WebApplicationFactory<Program>>
         using var factory = _factory.WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Production");
+            builder.UseSetting("Jwt:Secret", "test-production-jwt-secret-key-at-least-32-bytes-long");
             builder.ConfigureAppConfiguration((_, config) =>
             {
                 config.AddInMemoryCollection(new Dictionary<string, string?>

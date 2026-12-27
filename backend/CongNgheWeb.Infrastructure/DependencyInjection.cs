@@ -1,5 +1,8 @@
 using CongNgheWeb.Application.Common.Interfaces;
+using CongNgheWeb.Application.Features.Auth.Services;
+using CongNgheWeb.Infrastructure.Email;
 using CongNgheWeb.Infrastructure.Persistence;
+using CongNgheWeb.Infrastructure.Security;
 using CongNgheWeb.Infrastructure.Services;
 using CongNgheWeb.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
@@ -32,15 +35,24 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IDbConnectionFactory, NpgsqlConnectionFactory>();
         services.AddScoped<IDbHealthChecker, NpgsqlDbHealthChecker>();
+        services.AddScoped<IAuthRepository, AuthRepository>();
+        services.AddScoped<IUserAccessProvider, UserAccessProvider>();
+        services.AddScoped<IAuthService, AuthService>();
+
+        services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
+        services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.SectionName));
+        services.AddSingleton<IPasswordHasher, PasswordHasher>();
+        services.AddSingleton<IPasswordStrengthValidator, PasswordStrengthValidator>();
+        services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
+        services.AddScoped<IEmailOtpSender, SmtpOtpSender>();
 
         services.Configure<SupabaseStorageOptions>(configuration.GetSection(SupabaseStorageOptions.SectionName));
         services.AddHttpClient<IFileStorageService, SupabaseStorageService>();
 
-        // Default no-op implementations for cross-module interfaces (overridden in Plans 1, 5, 6, 7)
+        // Default no-op implementations for cross-module interfaces (overridden in Plans 5, 6, 7)
         services.AddSingleton<IRealtimePublisher, NoOpRealtimePublisher>();
         services.AddScoped<IAuditWriter, NoOpAuditWriter>();
         services.AddScoped<IMandatoryAssignmentService, NoOpMandatoryAssignmentService>();
-        services.AddSingleton<IPermissionCacheInvalidator, NoOpPermissionCacheInvalidator>();
 
         return services;
     }
