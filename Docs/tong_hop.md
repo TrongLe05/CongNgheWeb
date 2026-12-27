@@ -137,7 +137,7 @@ CongNgheWeb/
    ```bash
    cp .env.example .env
    ```
-   Cập nhật thông tin kết nối PostgreSQL, `JwtSettings__Secret` và `NEXT_PUBLIC_API_URL` trong `.env`.
+   Cập nhật thông tin kết nối PostgreSQL, `Jwt__Secret` và `NEXT_PUBLIC_API_URL` trong `.env`.
 
 2. **Chạy Backend (.NET 10):**
    ```bash
