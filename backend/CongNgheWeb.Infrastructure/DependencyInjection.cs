@@ -1,6 +1,8 @@
 using CongNgheWeb.Application.Common.Interfaces;
 using CongNgheWeb.Application.Features.Auth.Services;
+using CongNgheWeb.Application.Features.Users.Services;
 using CongNgheWeb.Infrastructure.Email;
+using CongNgheWeb.Infrastructure.ImportExport;
 using CongNgheWeb.Infrastructure.Persistence;
 using CongNgheWeb.Infrastructure.Security;
 using CongNgheWeb.Infrastructure.Services;
@@ -38,6 +40,11 @@ public static class DependencyInjection
         services.AddScoped<IAuthRepository, AuthRepository>();
         services.AddScoped<IUserAccessProvider, UserAccessProvider>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IUserManagementRepository, UserManagementRepository>();
+        services.AddSingleton<IDefaultPasswordGenerator, DefaultPasswordGenerator>();
+        services.AddSingleton<IStudentImportParser, StudentImportParser>();
+        services.AddScoped<IUserManagementService, UserManagementService>();
+        services.AddScoped<IProfileService, ProfileService>();
 
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.SectionName));
