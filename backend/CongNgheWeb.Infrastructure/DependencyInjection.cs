@@ -2,6 +2,7 @@ using CongNgheWeb.Application.Common.Interfaces;
 using CongNgheWeb.Application.Features.Activities.Services;
 using CongNgheWeb.Application.Features.Auth.Services;
 using CongNgheWeb.Application.Features.Catalogs.Services;
+using CongNgheWeb.Application.Features.Registrations.Services;
 using CongNgheWeb.Application.Features.Roles.Services;
 using CongNgheWeb.Infrastructure.Email;
 using CongNgheWeb.Infrastructure.Persistence;
@@ -48,6 +49,9 @@ public static class DependencyInjection
         services.AddScoped<IActivityRepository, ActivityRepository>();
         services.AddScoped<IActivityService, ActivityService>();
         services.AddScoped<IActivityLifecycleProcessor, ActivityLifecycleProcessor>();
+        services.AddScoped<IRegistrationRepository, RegistrationRepository>();
+        services.AddScoped<IRegistrationExcelExporter, RegistrationExcelExporter>();
+        services.AddScoped<IRegistrationService, RegistrationService>();
 
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.SectionName));
@@ -59,10 +63,10 @@ public static class DependencyInjection
         services.Configure<SupabaseStorageOptions>(configuration.GetSection(SupabaseStorageOptions.SectionName));
         services.AddHttpClient<IFileStorageService, SupabaseStorageService>();
 
-        // Default no-op implementations for cross-module interfaces (overridden in Plans 5, 6, 7)
+        // Default no-op implementations for cross-module interfaces (overridden in Plans 6, 7)
         services.AddSingleton<IRealtimePublisher, NoOpRealtimePublisher>();
         services.AddScoped<IAuditWriter, NoOpAuditWriter>();
-        services.AddScoped<IMandatoryAssignmentService, NoOpMandatoryAssignmentService>();
+        services.AddScoped<IMandatoryAssignmentService, MandatoryAssignmentService>();
 
         return services;
     }
