@@ -74,9 +74,9 @@ export default function HomePage() {
             <Link href="/" className="text-white hover:underline">
               Trang chủ
             </Link>
-            <a href="#hoat-dong" className="text-sidebar-foreground hover:text-white">
+            <Link href="/activities" className="text-sidebar-foreground hover:text-white">
               Hoạt động
-            </a>
+            </Link>
             <a href="#quy-dinh" className="text-sidebar-foreground hover:text-white">
               Quy định 8.0 ngày
             </a>
