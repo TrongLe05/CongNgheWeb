@@ -1,0 +1,146 @@
+using System.Text.Json;
+
+namespace CongNgheWeb.Application.Features.Activities.DTOs;
+
+public sealed record ActivityQueryParams(
+    string? Search = null,
+    string? Status = null,
+    Guid? FacultyId = null,
+    Guid? SemesterId = null,
+    bool? IsMandatory = null,
+    string? SortBy = null,
+    string? SortOrder = null,
+    int Page = 1,
+    int PageSize = 12);
+
+public sealed record ActivityWhitelistRuleDto(
+    Guid Id,
+    string RuleType,
+    string TargetValue,
+    DateTimeOffset? EarlyAccessStartAt,
+    bool IsSeparateQuota,
+    int? SeparateQuotaLimit);
+
+public sealed record ActivityWhitelistInput(
+    string RuleType,
+    string TargetValue,
+    DateTimeOffset? EarlyAccessStartAt,
+    bool IsSeparateQuota,
+    int? SeparateQuotaLimit);
+
+public sealed record ActivitySummaryDto(
+    Guid Id,
+    string Title,
+    string? Description,
+    string? CoverImageUrl,
+    Guid? FacultyId,
+    string? FacultyName,
+    string? OrganizerUnitName,
+    Guid SemesterId,
+    string? SemesterName,
+    Guid CategoryId,
+    string? CategoryName,
+    string LocationName,
+    double Latitude,
+    double Longitude,
+    int GeofenceRadiusMeters,
+    DateTimeOffset StartTime,
+    DateTimeOffset EndTime,
+    DateTimeOffset? RegistrationOpenAt,
+    DateTimeOffset? RegistrationCloseAt,
+    int MaxParticipants,
+    int RegisteredCount,
+    int WaitlistedCount,
+    decimal SocialWorkDays,
+    bool IsMandatory,
+    string Status,
+    bool IsArchived,
+    DateTimeOffset? ArchivedAt,
+    Guid CreatedBy,
+    DateTimeOffset CreatedAt);
+
+public sealed record ActivityDetailDto(
+    Guid Id,
+    string Title,
+    string? Description,
+    string? CoverImageUrl,
+    Guid? FacultyId,
+    string? FacultyName,
+    string? OrganizerUnitName,
+    Guid SemesterId,
+    string? SemesterName,
+    Guid CategoryId,
+    string? CategoryName,
+    string LocationName,
+    double Latitude,
+    double Longitude,
+    int GeofenceRadiusMeters,
+    DateTimeOffset StartTime,
+    DateTimeOffset EndTime,
+    DateTimeOffset? RegistrationOpenAt,
+    DateTimeOffset? RegistrationCloseAt,
+    int MaxParticipants,
+    int RegisteredCount,
+    int WaitlistedCount,
+    decimal SocialWorkDays,
+    bool IsMandatory,
+    JsonElement? TargetScope,
+    string Status,
+    string? RejectionReason,
+    string? CancellationReason,
+    bool IsArchived,
+    DateTimeOffset? ArchivedAt,
+    Guid CreatedBy,
+    Guid? ApprovedBy,
+    DateTimeOffset? ApprovedAt,
+    DateTimeOffset CreatedAt,
+    IReadOnlyList<ActivityWhitelistRuleDto> Whitelists);
+
+public sealed record CreateActivityRequest(
+    string Title,
+    string? Description,
+    string? CoverImageUrl,
+    Guid? FacultyId,
+    string? OrganizerUnitName,
+    Guid SemesterId,
+    Guid CategoryId,
+    string LocationName,
+    double Latitude,
+    double Longitude,
+    int GeofenceRadiusMeters,
+    DateTimeOffset StartTime,
+    DateTimeOffset EndTime,
+    DateTimeOffset? RegistrationOpenAt,
+    DateTimeOffset? RegistrationCloseAt,
+    int MaxParticipants,
+    decimal SocialWorkDays,
+    bool IsMandatory,
+    bool IsDraft,
+    JsonElement? TargetScope,
+    IReadOnlyList<ActivityWhitelistInput>? Whitelists);
+
+public sealed record UpdateActivityRequest(
+    string Title,
+    string? Description,
+    string? CoverImageUrl,
+    Guid? FacultyId,
+    string? OrganizerUnitName,
+    Guid SemesterId,
+    Guid CategoryId,
+    string LocationName,
+    double Latitude,
+    double Longitude,
+    int GeofenceRadiusMeters,
+    DateTimeOffset StartTime,
+    DateTimeOffset EndTime,
+    DateTimeOffset? RegistrationOpenAt,
+    DateTimeOffset? RegistrationCloseAt,
+    int MaxParticipants,
+    decimal SocialWorkDays,
+    bool IsMandatory,
+    JsonElement? TargetScope,
+    IReadOnlyList<ActivityWhitelistInput>? Whitelists);
+
+public sealed record RejectActivityRequest(string Reason);
+
+public sealed record CancelActivityRequest(string Reason);

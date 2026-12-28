@@ -72,6 +72,7 @@ try
 
     builder.Services.AddInfrastructure(builder.Configuration);
     builder.Services.AddSingleton<IRealtimePublisher, SignalRRealtimePublisher>();
+    builder.Services.AddHostedService<CongNgheWeb.Infrastructure.BackgroundJobs.ActivityLifecycleWorker>();
 
     // JWT Bearer Authentication
     var jwtSection = builder.Configuration.GetSection(JwtOptions.SectionName);
