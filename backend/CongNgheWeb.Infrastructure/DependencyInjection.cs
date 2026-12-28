@@ -4,11 +4,14 @@ using CongNgheWeb.Application.Features.Auth.Services;
 using CongNgheWeb.Application.Features.Catalogs.Services;
 using CongNgheWeb.Application.Features.Reports.Services;
 using CongNgheWeb.Application.Features.Activities.Services;
+using CongNgheWeb.Application.Features.Attendance.Services;
 using CongNgheWeb.Application.Features.Auth.Services;
 using CongNgheWeb.Application.Features.Catalogs.Services;
+using CongNgheWeb.Application.Features.Notifications.Services;
 using CongNgheWeb.Application.Features.Registrations.Services;
 using CongNgheWeb.Application.Features.Roles.Services;
 using CongNgheWeb.Application.Features.Users.Services;
+using CongNgheWeb.Infrastructure.BackgroundJobs;
 using CongNgheWeb.Infrastructure.Audit;
 using CongNgheWeb.Infrastructure.Email;
 using CongNgheWeb.Infrastructure.ImportExport;
@@ -69,6 +72,12 @@ public static class DependencyInjection
         services.AddScoped<IRegistrationRepository, RegistrationRepository>();
         services.AddScoped<IRegistrationExcelExporter, RegistrationExcelExporter>();
         services.AddScoped<IRegistrationService, RegistrationService>();
+        services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<INotificationService, NotificationService>();
+        services.AddScoped<IAttendanceRepository, AttendanceRepository>();
+        services.AddScoped<IAttendanceService, AttendanceService>();
+        services.AddScoped<AttendanceSettlementService>();
+        services.AddHostedService<AttendanceSettlementWorker>();
 
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.SectionName));

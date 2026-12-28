@@ -2,7 +2,9 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 using CongNgheWeb.API.Authorization;
+using CongNgheWeb.API.Hubs;
 using CongNgheWeb.API.Middleware;
+using CongNgheWeb.API.RealTime;
 using CongNgheWeb.Application.Common.Interfaces;
 using CongNgheWeb.Infrastructure;
 using CongNgheWeb.Infrastructure.Persistence;
@@ -32,6 +34,7 @@ try
             .WriteTo.Console());
 
     builder.Services.AddControllers();
+    builder.Services.AddSignalR();
     builder.Services.AddOpenApi();
     builder.Services.AddMemoryCache();
     builder.Services.AddHttpContextAccessor();
@@ -68,6 +71,7 @@ try
     });
 
     builder.Services.AddInfrastructure(builder.Configuration);
+    builder.Services.AddSingleton<IRealtimePublisher, SignalRRealtimePublisher>();
     builder.Services.AddHostedService<CongNgheWeb.Infrastructure.BackgroundJobs.ActivityLifecycleWorker>();
 
     // JWT Bearer Authentication
@@ -98,6 +102,19 @@ try
                 ValidAudience = jwtOptions.Audience,
                 IssuerSigningKey = signingKey,
                 ClockSkew = TimeSpan.FromSeconds(30)
+            };
+            options.Events = new JwtBearerEvents
+            {
+                OnMessageReceived = context =>
+                {
+                    var accessToken = context.Request.Query["access_token"];
+                    var path = context.HttpContext.Request.Path;
+                    if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs/ctxh"))
+                    {
+                        context.Token = accessToken;
+                    }
+                    return Task.CompletedTask;
+                }
             };
         });
 
@@ -230,6 +247,7 @@ try
     .AllowAnonymous();
 
     app.MapControllers();
+    app.MapHub<CtxhHub>("/hubs/ctxh");
 
     if (args.Contains("--seed", StringComparer.OrdinalIgnoreCase))
     {
