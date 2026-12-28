@@ -1,10 +1,15 @@
 using CongNgheWeb.Application.Common.Interfaces;
+using CongNgheWeb.Application.Features.Audit.Services;
+using CongNgheWeb.Application.Features.Auth.Services;
+using CongNgheWeb.Application.Features.Catalogs.Services;
+using CongNgheWeb.Application.Features.Reports.Services;
 using CongNgheWeb.Application.Features.Activities.Services;
 using CongNgheWeb.Application.Features.Auth.Services;
 using CongNgheWeb.Application.Features.Catalogs.Services;
 using CongNgheWeb.Application.Features.Registrations.Services;
 using CongNgheWeb.Application.Features.Roles.Services;
 using CongNgheWeb.Application.Features.Users.Services;
+using CongNgheWeb.Infrastructure.Audit;
 using CongNgheWeb.Infrastructure.Email;
 using CongNgheWeb.Infrastructure.ImportExport;
 using CongNgheWeb.Infrastructure.Persistence;
@@ -53,6 +58,11 @@ public static class DependencyInjection
         services.AddSingleton<IStudentImportParser, StudentImportParser>();
         services.AddScoped<IUserManagementService, UserManagementService>();
         services.AddScoped<IProfileService, ProfileService>();
+        services.AddScoped<IAuditQueryRepository, DapperAuditQueryRepository>();
+        services.AddScoped<IAuditQueryService, AuditQueryService>();
+        services.AddScoped<IReportRepository, DapperReportRepository>();
+        services.AddSingleton<ISocialWorkReportExporter, SocialWorkReportExporter>();
+        services.AddScoped<IReportService, ReportService>();
         services.AddScoped<IActivityRepository, ActivityRepository>();
         services.AddScoped<IActivityService, ActivityService>();
         services.AddScoped<IActivityLifecycleProcessor, ActivityLifecycleProcessor>();
@@ -72,7 +82,7 @@ public static class DependencyInjection
 
         // Default no-op implementations for cross-module interfaces (overridden in Plans 6, 7)
         services.AddSingleton<IRealtimePublisher, NoOpRealtimePublisher>();
-        services.AddScoped<IAuditWriter, NoOpAuditWriter>();
+        services.AddScoped<IAuditWriter, EfAuditWriter>();
         services.AddScoped<IMandatoryAssignmentService, MandatoryAssignmentService>();
 
         return services;
