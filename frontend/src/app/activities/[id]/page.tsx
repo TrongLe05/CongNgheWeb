@@ -19,6 +19,7 @@ import {
   type ActivityDetail,
 } from "@/services/activity-service"
 import { MapPicker } from "@/components/maps/map-picker"
+import { RegistrationActionPanel } from "@/components/registrations/registration-action-panel"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -45,6 +46,7 @@ export default function ActivityDetailPage() {
   const [activity, setActivity] = React.useState<ActivityDetail | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
+  const [reloadTick, setReloadTick] = React.useState(0)
 
   React.useEffect(() => {
     if (!activityId) return
@@ -68,7 +70,7 @@ export default function ActivityDetailPage() {
     return () => {
       active = false
     }
-  }, [activityId])
+  }, [activityId, reloadTick])
 
   return (
     <div className="min-h-screen bg-frame text-foreground">
@@ -239,17 +241,10 @@ export default function ActivityDetailPage() {
             {/* Side Slots for Plan 5 (Registration) & Plan 6 (Attendance) */}
             <div className="space-y-4">
               <div data-slot="registration-panel">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Đăng ký tham gia</CardTitle>
-                    <CardDescription>
-                      Trạng thái: {ACTIVITY_STATUS_LABELS[activity.status] ?? activity.status}
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="text-small text-muted-foreground">
-                    Khu vực thao tác đăng ký, hủy và gửi đơn xin phép (sẽ kích hoạt ở Plan 5).
-                  </CardContent>
-                </Card>
+                <RegistrationActionPanel
+                  activity={activity}
+                  onUpdated={() => setReloadTick((t) => t + 1)}
+                />
               </div>
 
               <div data-slot="attendance-panel">
