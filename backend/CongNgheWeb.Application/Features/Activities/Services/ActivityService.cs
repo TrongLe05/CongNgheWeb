@@ -192,6 +192,11 @@ public sealed class ActivityService : IActivityService
             await _mandatoryAssignmentService.AssignForActivityAsync(activity.Id, cancellationToken);
         }
 
+        await _realtimePublisher.PublishToAllAsync(
+            "ActivitiesChanged",
+            new { activityId = activity.Id, action = "CREATED", status = activity.Status },
+            cancellationToken);
+
         return MapToDetailDto(activity, 0, 0);
     }
 
@@ -229,9 +234,9 @@ public sealed class ActivityService : IActivityService
 
         if (LockedStatuses.Contains(activity.Status))
         {
-            if (request.SocialWorkDays != activity.SocialWorkDays ||
-                request.StartTime.ToUniversalTime() != activity.StartTime.ToUniversalTime() ||
-                request.EndTime.ToUniversalTime() != activity.EndTime.ToUniversalTime())
+            var startChanged = Math.Abs((request.StartTime.ToUniversalTime() - activity.StartTime.ToUniversalTime()).TotalSeconds) >= 60;
+            var endChanged = Math.Abs((request.EndTime.ToUniversalTime() - activity.EndTime.ToUniversalTime()).TotalSeconds) >= 60;
+            if (request.SocialWorkDays != activity.SocialWorkDays || startChanged || endChanged)
             {
                 throw new ConflictException(
                     "Không thể thay đổi thời gian diễn ra hoặc số ngày CTXH khi hoạt động đang diễn ra hoặc đã kết thúc.");
@@ -277,13 +282,15 @@ public sealed class ActivityService : IActivityService
         activity.IsMandatory = request.IsMandatory;
         activity.TargetScope = request.TargetScope.HasValue ? request.TargetScope.Value.GetRawText() : null;
 
+        _unitOfWork.Repository<Activity>().Update(activity);
+
+        // Replace whitelists AFTER Update(activity) so EF Core does not overwrite newly Added whitelists to Modified
         if (request.Whitelists is not null)
         {
             var newRules = request.Whitelists.Select(r => MapWhitelistInput(activity.Id, r)).ToList();
             _activityRepository.ReplaceWhitelists(activity, newRules);
         }
 
-        _unitOfWork.Repository<Activity>().Update(activity);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         await _auditWriter.WriteAsync(
@@ -302,6 +309,11 @@ public sealed class ActivityService : IActivityService
                 activity.Status
             },
             cancellationToken: cancellationToken);
+
+        await _realtimePublisher.PublishToAllAsync(
+            "ActivitiesChanged",
+            new { activityId = activity.Id, action = "UPDATED", status = activity.Status },
+            cancellationToken);
 
         var waitlistedCount = await _activityRepository.GetWaitlistedCountAsync(id, cancellationToken);
         return MapToDetailDto(activity, currentRegisteredCount, waitlistedCount);
@@ -336,6 +348,11 @@ public sealed class ActivityService : IActivityService
             beforeData: new { activity.Title, activity.Status },
             afterData: null,
             cancellationToken: cancellationToken);
+
+        await _realtimePublisher.PublishToAllAsync(
+            "ActivitiesChanged",
+            new { activityId = activity.Id, action = "DELETED" },
+            cancellationToken);
     }
 
     public async Task<ActivityDetailDto> SubmitAsync(Guid id, CancellationToken cancellationToken = default)
@@ -367,6 +384,11 @@ public sealed class ActivityService : IActivityService
             beforeData: new { Status = oldStatus },
             afterData: new { activity.Status },
             cancellationToken: cancellationToken);
+
+        await _realtimePublisher.PublishToAllAsync(
+            "ActivitiesChanged",
+            new { activityId = activity.Id, action = "SUBMITTED", status = activity.Status },
+            cancellationToken);
 
         var registeredCount = await _activityRepository.GetActiveRegisteredCountAsync(id, cancellationToken);
         var waitlistedCount = await _activityRepository.GetWaitlistedCountAsync(id, cancellationToken);
@@ -420,6 +442,11 @@ public sealed class ActivityService : IActivityService
             new { activityId = activity.Id, title = activity.Title, status = activity.Status },
             cancellationToken);
 
+        await _realtimePublisher.PublishToAllAsync(
+            "ActivitiesChanged",
+            new { activityId = activity.Id, action = "APPROVED", status = activity.Status },
+            cancellationToken);
+
         var registeredCount = await _activityRepository.GetActiveRegisteredCountAsync(id, cancellationToken);
         var waitlistedCount = await _activityRepository.GetWaitlistedCountAsync(id, cancellationToken);
         return MapToDetailDto(activity, registeredCount, waitlistedCount);
@@ -462,6 +489,11 @@ public sealed class ActivityService : IActivityService
             activity.CreatedBy,
             "ActivityRejected",
             new { activityId = activity.Id, title = activity.Title, reason = activity.RejectionReason },
+            cancellationToken);
+
+        await _realtimePublisher.PublishToAllAsync(
+            "ActivitiesChanged",
+            new { activityId = activity.Id, action = "REJECTED", status = activity.Status },
             cancellationToken);
 
         var registeredCount = await _activityRepository.GetActiveRegisteredCountAsync(id, cancellationToken);
@@ -520,6 +552,10 @@ public sealed class ActivityService : IActivityService
         };
 
         await _realtimePublisher.PublishToActivityAsync(activity.Id, "ActivityCancelled", payload, cancellationToken);
+        await _realtimePublisher.PublishToAllAsync(
+            "ActivitiesChanged",
+            new { activityId = activity.Id, action = "CANCELLED", status = activity.Status },
+            cancellationToken);
         foreach (var reg in registrations)
         {
             await _realtimePublisher.PublishToUserAsync(reg.UserId, "ActivityCancelled", payload, cancellationToken);

@@ -156,6 +156,11 @@ public sealed class RegistrationService : IRegistrationService
             new { activityId, status, registrationType },
             cancellationToken);
 
+        await _realtimePublisher.PublishToAllAsync(
+            "ActivitySlotsUpdated",
+            new { activityId, status, registrationType },
+            cancellationToken);
+
         return new RegistrationResultDto(
             registration.Id,
             activityId,
@@ -248,6 +253,11 @@ public sealed class RegistrationService : IRegistrationService
 
         await _realtimePublisher.PublishToActivityAsync(
             activityId,
+            "ActivitySlotsUpdated",
+            new { activityId },
+            cancellationToken);
+
+        await _realtimePublisher.PublishToAllAsync(
             "ActivitySlotsUpdated",
             new { activityId },
             cancellationToken);
@@ -471,6 +481,11 @@ public sealed class RegistrationService : IRegistrationService
 
         await _realtimePublisher.PublishToActivityAsync(
             activityId,
+            "ActivitySlotsUpdated",
+            new { activityId },
+            cancellationToken);
+
+        await _realtimePublisher.PublishToAllAsync(
             "ActivitySlotsUpdated",
             new { activityId },
             cancellationToken);

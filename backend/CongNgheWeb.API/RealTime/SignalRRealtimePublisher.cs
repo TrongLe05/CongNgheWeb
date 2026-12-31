@@ -33,4 +33,9 @@ public sealed class SignalRRealtimePublisher : IRealtimePublisher
             .Group(CtxhHub.GetFacultyGroup(facultyId))
             .SendAsync(eventName, payload, cancellationToken);
     }
+
+    public Task PublishToAllAsync(string eventName, object payload, CancellationToken cancellationToken = default)
+    {
+        return _hubContext.Clients.All.SendAsync(eventName, payload, cancellationToken);
+    }
 }

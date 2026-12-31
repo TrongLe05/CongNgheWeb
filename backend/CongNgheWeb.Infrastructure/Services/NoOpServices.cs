@@ -12,6 +12,9 @@ public sealed class NoOpRealtimePublisher : IRealtimePublisher
 
     public Task PublishToFacultyAsync(Guid facultyId, string eventName, object payload, CancellationToken cancellationToken = default)
         => Task.CompletedTask;
+
+    public Task PublishToAllAsync(string eventName, object payload, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
 }
 
 public sealed class NoOpAuditWriter : IAuditWriter

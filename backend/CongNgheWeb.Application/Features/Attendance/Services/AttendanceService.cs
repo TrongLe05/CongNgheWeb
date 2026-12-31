@@ -324,6 +324,12 @@ public sealed class AttendanceService : IAttendanceService
         await _repository.AddRecordAsync(record, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
+        await _realtimePublisher.PublishToActivityAsync(
+            session.ActivityId,
+            "AttendanceUpdated",
+            new { activityId = session.ActivityId, sessionId = session.Id, recordId = record.Id, status = record.Status },
+            cancellationToken);
+
         return new CheckInResponse(
             record.Id,
             record.Status,
@@ -405,6 +411,12 @@ public sealed class AttendanceService : IAttendanceService
             manualSession.Id.ToString(),
             afterData: new { activityId, marked, skipped, userCount = request.UserIds.Count },
             cancellationToken: cancellationToken);
+
+        await _realtimePublisher.PublishToActivityAsync(
+            activityId,
+            "AttendanceUpdated",
+            new { activityId, sessionId = manualSession.Id, marked },
+            cancellationToken);
 
         return new ManualAttendanceResponse(manualSession.Id, marked, skipped);
     }
