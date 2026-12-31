@@ -33,7 +33,9 @@ public sealed class ActivityLifecycleWorker : BackgroundService
         {
             try
             {
-                var archiveDays = _configuration.GetValue<int?>("ActivityArchiveDays") ?? 30;
+                var archiveDays = _configuration.GetValue<int?>("ActivityLifecycle:ArchiveAfterDays")
+                    ?? _configuration.GetValue<int?>("ActivityArchiveDays")
+                    ?? 30;
                 using var scope = _scopeFactory.CreateScope();
                 var processor = scope.ServiceProvider.GetRequiredService<IActivityLifecycleProcessor>();
                 var result = await processor.ProcessAsync(DateTimeOffset.UtcNow, archiveDays, stoppingToken);

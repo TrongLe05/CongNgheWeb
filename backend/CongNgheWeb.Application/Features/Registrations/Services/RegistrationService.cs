@@ -17,7 +17,7 @@ public sealed class RegistrationService : IRegistrationService
 
     private static readonly HashSet<string> NonRegistrableStatuses = new(StringComparer.OrdinalIgnoreCase)
     {
-        "DRAFT", "PENDING", "REJECTED", "ENDED", "CANCELLED"
+        "DRAFT", "PENDING", "REJECTED", "REGISTRATION_CLOSED", "IN_PROGRESS", "ENDED", "CANCELLED"
     };
 
     private readonly IRegistrationRepository _registrationRepository;
@@ -207,6 +207,12 @@ public sealed class RegistrationService : IRegistrationService
             throw new NotFoundException("Bạn chưa đăng ký hoạt động này hoặc đăng ký đã bị hủy.");
         }
 
+        if (!string.Equals(reg.Status, "REGISTERED", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(reg.Status, "WAITLISTED", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ConflictException($"Không thể tự hủy đăng ký đang ở trạng thái {reg.Status}.");
+        }
+
         if (activity.IsMandatory || string.Equals(reg.RegistrationType, "MANDATORY", StringComparison.OrdinalIgnoreCase))
         {
             throw new ConflictException("Hoạt động bắt buộc không cho phép tự hủy; vui lòng gửi đơn xin phép vắng kèm minh chứng.");
@@ -282,8 +288,7 @@ public sealed class RegistrationService : IRegistrationService
         }
         else
         {
-            if (!string.Equals(reg.Status, "REGISTERED", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(reg.Status, "WAITLISTED", StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(reg.Status, "REGISTERED", StringComparison.OrdinalIgnoreCase))
             {
                 throw new ConflictException($"Không thể gửi đơn xin hủy khi đăng ký đang ở trạng thái {reg.Status}.");
             }
@@ -323,6 +328,11 @@ public sealed class RegistrationService : IRegistrationService
 
         var reg = await _registrationRepository.GetRegistrationByIdAsync(activityId, registrationId, cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy đăng ký với mã {registrationId}.");
+
+        if (string.Equals(reg.Status, "COMPLETED", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ConflictException("Không thể loại sinh viên đã hoàn thành hoạt động.");
+        }
 
         if (!string.Equals(reg.Status, "CANCEL_PENDING", StringComparison.OrdinalIgnoreCase))
         {
@@ -409,6 +419,11 @@ public sealed class RegistrationService : IRegistrationService
 
         var reg = await _registrationRepository.GetRegistrationByIdAsync(activityId, registrationId, cancellationToken)
             ?? throw new NotFoundException($"Không tìm thấy đăng ký với mã {registrationId}.");
+
+        if (string.Equals(reg.Status, "COMPLETED", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ConflictException("Không thể loại sinh viên đã hoàn thành hoạt động.");
+        }
 
         removedUserId = reg.UserId;
         var oldStatus = reg.Status;
@@ -626,7 +641,7 @@ public sealed class RegistrationService : IRegistrationService
                         string.Equals(user.CohortCode, target, StringComparison.OrdinalIgnoreCase),
             "FACULTY" => (user.FacultyId.HasValue && string.Equals(user.FacultyId.Value.ToString(), target, StringComparison.OrdinalIgnoreCase)) ||
                          (!string.IsNullOrWhiteSpace(user.FacultyCode) && string.Equals(user.FacultyCode, target, StringComparison.OrdinalIgnoreCase)),
-            "ROLE" => user.Roles.Contains(target),
+            "ROLE" => user.Roles.Any(r => string.Equals(r, target, StringComparison.OrdinalIgnoreCase)),
             "USER" => string.Equals(user.UserId.ToString(), target, StringComparison.OrdinalIgnoreCase) ||
                       (!string.IsNullOrWhiteSpace(user.StudentCode) && string.Equals(user.StudentCode, target, StringComparison.OrdinalIgnoreCase)) ||
                       string.Equals(user.Email, target, StringComparison.OrdinalIgnoreCase),

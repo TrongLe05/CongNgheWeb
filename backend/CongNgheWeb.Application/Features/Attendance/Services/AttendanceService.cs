@@ -72,6 +72,12 @@ public sealed class AttendanceService : IAttendanceService
 
         EnsureActivityScope(activity);
 
+        if (activity.IsArchived ||
+            activity.Status is "DRAFT" or "PENDING" or "REJECTED" or "CANCELLED")
+        {
+            throw new BadRequestException($"Không thể mở phiên điểm danh cho hoạt động ở trạng thái {activity.Status}.");
+        }
+
         var sessionType = string.IsNullOrWhiteSpace(request.SessionType)
             ? "MAIN_ATTENDANCE"
             : request.SessionType.Trim().ToUpperInvariant();
@@ -211,6 +217,12 @@ public sealed class AttendanceService : IAttendanceService
             throw new BadRequestException("Phiên điểm danh đã đóng hoặc hết hạn.");
         }
 
+        if (string.Equals(session.SessionType, "MANUAL", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(session.SessionType, "AUTO_FALLBACK", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BadRequestException("Phiên điểm danh này không hỗ trợ sinh viên tự điểm danh.");
+        }
+
         var registration = await _repository.GetRegistrationAsync(session.ActivityId, userId, cancellationToken);
         if (registration is null || !EligibleRegistrationStatuses.Contains(registration.Status))
         {
@@ -226,6 +238,16 @@ public sealed class AttendanceService : IAttendanceService
         var method = string.IsNullOrWhiteSpace(request.Method)
             ? "GPS_BUTTON"
             : request.Method.Trim().ToUpperInvariant();
+
+        if (string.Equals(session.SessionType, "QR", StringComparison.OrdinalIgnoreCase) && method != "QR")
+        {
+            throw new BadRequestException("Phiên điểm danh QR chỉ chấp nhận phương thức quét mã QR.");
+        }
+
+        if (string.Equals(session.SessionType, "MAIN_ATTENDANCE", StringComparison.OrdinalIgnoreCase) && method != "GPS_BUTTON")
+        {
+            throw new BadRequestException("Phiên điểm danh GPS chỉ chấp nhận phương thức GPS_BUTTON.");
+        }
 
         AttendanceRecord record;
 
@@ -346,6 +368,13 @@ public sealed class AttendanceService : IAttendanceService
 
         foreach (var targetUserId in request.UserIds.Distinct())
         {
+            var reg = await _repository.GetRegistrationAsync(activityId, targetUserId, cancellationToken);
+            if (reg is null || !EligibleRegistrationStatuses.Contains(reg.Status))
+            {
+                skipped++;
+                continue;
+            }
+
             var existing = await _repository.GetRecordBySessionAndUserAsync(manualSession.Id, targetUserId, cancellationToken);
             if (existing is not null)
             {
@@ -396,19 +425,32 @@ public sealed class AttendanceService : IAttendanceService
             throw new BadRequestException("Chỉ có thể duyệt chốt đối với phiên AUTO_FALLBACK.");
         }
 
+        if (!session.RequiresOrganizerApproval && session.ClosedAt.HasValue)
+        {
+            throw new ConflictException("Phiên AUTO_FALLBACK này đã được duyệt chốt trước đó.");
+        }
+
         var now = DateTimeOffset.UtcNow;
         session.RequiresOrganizerApproval = false;
         session.ClosedAt ??= now;
 
         var records = await _repository.GetRecordsBySessionAsync(sessionId, cancellationToken);
         var recordMap = records.ToDictionary(r => r.UserId);
-        var approvedIds = (request.ApprovedUserIds ?? []).Distinct().ToList();
+        var approvedIdSet = (request.ApprovedUserIds ?? []).ToHashSet();
 
         var approvedCount = 0;
         var creditedCount = 0;
+        var creditedNotifyUserIds = new List<Guid>();
+        var absentNotifyUserIds = new List<Guid>();
 
-        foreach (var uid in approvedIds)
+        foreach (var uid in approvedIdSet)
         {
+            var reg = await _repository.GetRegistrationAsync(session.ActivityId, uid, cancellationToken);
+            if (reg is null || reg.Status is "CANCELLED" or "WAITLISTED" or "EXCUSED")
+            {
+                continue;
+            }
+
             if (recordMap.TryGetValue(uid, out var rec))
             {
                 rec.Status = "APPROVED";
@@ -431,8 +473,7 @@ public sealed class AttendanceService : IAttendanceService
             }
             approvedCount++;
 
-            var reg = await _repository.GetRegistrationAsync(session.ActivityId, uid, cancellationToken);
-            if (reg is not null && reg.Status is "REGISTERED" or "ABSENT")
+            if (reg.Status is "REGISTERED" or "ABSENT")
             {
                 reg.Status = "COMPLETED";
             }
@@ -455,18 +496,62 @@ public sealed class AttendanceService : IAttendanceService
                     Note = "Duyệt chốt phiên điểm danh tự động (AUTO_FALLBACK)"
                 }, cancellationToken);
                 creditedCount++;
+                creditedNotifyUserIds.Add(uid);
+            }
+        }
 
-                await _notificationService.CreateAndPushAsync(
-                    uid,
-                    "SOCIAL_WORK_CREDITED",
-                    "Đã cộng ngày CTXH",
-                    $"Bạn được cộng {session.Activity.SocialWorkDays:0.0} ngày CTXH cho hoạt động \"{session.Activity.Title}\".",
-                    session.ActivityId,
-                    cancellationToken);
+        // Finalize unapproved pending records so they are not stranded in PENDING_APPROVAL forever
+        foreach (var pendingRec in records.Where(r =>
+                     string.Equals(r.Status, "PENDING_APPROVAL", StringComparison.OrdinalIgnoreCase) &&
+                     !approvedIdSet.Contains(r.UserId)))
+        {
+            pendingRec.Status = "REJECTED";
+            pendingRec.ReviewedBy = actorId;
+            pendingRec.ReviewedAt = now;
+
+            var reg = await _repository.GetRegistrationAsync(session.ActivityId, pendingRec.UserId, cancellationToken);
+            if (reg is not null && string.Equals(reg.Status, "REGISTERED", StringComparison.OrdinalIgnoreCase))
+            {
+                reg.Status = "ABSENT";
+                var hasWarning = await _repository.HasAbsentWarningLedgerEntryAsync(pendingRec.UserId, session.ActivityId, cancellationToken);
+                if (!hasWarning)
+                {
+                    await _repository.AddLedgerEntryAsync(new SocialWorkLedger
+                    {
+                        UserId = pendingRec.UserId,
+                        ActivityId = session.ActivityId,
+                        DaysAwarded = 0m,
+                        EntryType = "ABSENT_WARNING",
+                        Note = "Không được duyệt tham gia trong phiên chốt tự động (AUTO_FALLBACK)"
+                    }, cancellationToken);
+                    absentNotifyUserIds.Add(pendingRec.UserId);
+                }
             }
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        foreach (var uid in creditedNotifyUserIds)
+        {
+            await _notificationService.CreateAndPushAsync(
+                uid,
+                "SOCIAL_WORK_CREDITED",
+                "Đã cộng ngày CTXH",
+                $"Bạn được cộng {session.Activity.SocialWorkDays:0.0} ngày CTXH cho hoạt động \"{session.Activity.Title}\".",
+                session.ActivityId,
+                cancellationToken);
+        }
+
+        foreach (var uid in absentNotifyUserIds)
+        {
+            await _notificationService.CreateAndPushAsync(
+                uid,
+                "ABSENT_WARNING",
+                "Cảnh báo vắng mặt hoạt động CTXH",
+                $"Bạn bị ghi nhận vắng mặt tại hoạt động \"{session.Activity.Title}\". Nếu có tham gia, vui lòng gửi khiếu nại kèm minh chứng.",
+                session.ActivityId,
+                cancellationToken);
+        }
 
         await _auditWriter.WriteAsync(
             actorId,
@@ -530,28 +615,36 @@ public sealed class AttendanceService : IAttendanceService
 
         EnsureActivityScope(record.Activity);
 
+        if (record.Status is not ("ANOMALY_PENDING" or "PENDING_APPROVAL"))
+        {
+            throw new ConflictException($"Bản ghi điểm danh đã ở trạng thái {record.Status}, không thể duyệt lại.");
+        }
+
+        var now = DateTimeOffset.UtcNow;
         var beforeStatus = record.Status;
         record.Status = request.Approved ? "APPROVED" : "REJECTED";
         record.ReviewerNote = request.Note?.Trim();
         record.ReviewedBy = actorId;
-        record.ReviewedAt = DateTimeOffset.UtcNow;
+        record.ReviewedAt = now;
 
         if (request.Approved)
         {
-            var reg = await _repository.GetRegistrationAsync(record.ActivityId, record.UserId, cancellationToken);
-            if (reg is not null && reg.Status is "REGISTERED" or "ABSENT")
-            {
-                reg.Status = "COMPLETED";
-            }
-
             var warnings = await _repository.GetActiveAbsentWarningsAsync(record.UserId, record.ActivityId, cancellationToken);
             foreach (var warning in warnings)
             {
                 warning.IsRevoked = true;
             }
 
-            if (record.Activity.EndTime <= DateTimeOffset.UtcNow)
+            // Only mark COMPLETED and award ledger credit once the activity has ended;
+            // otherwise leave registration as REGISTERED so AttendanceSettlementService credits it on end.
+            if (record.Activity.EndTime <= now)
             {
+                var reg = await _repository.GetRegistrationAsync(record.ActivityId, record.UserId, cancellationToken);
+                if (reg is not null && reg.Status is "REGISTERED" or "ABSENT")
+                {
+                    reg.Status = "COMPLETED";
+                }
+
                 var alreadyCredited = await _repository.HasCreditLedgerEntryAsync(record.UserId, record.ActivityId, cancellationToken);
                 if (!alreadyCredited)
                 {
@@ -565,7 +658,12 @@ public sealed class AttendanceService : IAttendanceService
                     }, cancellationToken);
                 }
             }
+        }
 
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        if (request.Approved)
+        {
             await _notificationService.CreateAndPushAsync(
                 record.UserId,
                 "ATTENDANCE_REVIEWED",
@@ -584,8 +682,6 @@ public sealed class AttendanceService : IAttendanceService
                 record.ActivityId,
                 cancellationToken);
         }
-
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         await _auditWriter.WriteAsync(
             actorId,
@@ -636,6 +732,21 @@ public sealed class AttendanceService : IAttendanceService
         var activity = await _repository.GetActivityByIdAsync(activityId, cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy hoạt động.");
 
+        var registration = await _repository.GetRegistrationAsync(activityId, userId, cancellationToken);
+        if (registration is null || registration.Status is "CANCELLED" or "WAITLISTED")
+        {
+            throw new ForbiddenException("Bạn chưa đăng ký hoạt động này hoặc đăng ký không hợp lệ để khiếu nại.");
+        }
+
+        if (request.AttendanceRecordId.HasValue)
+        {
+            var targetRecord = await _repository.GetRecordByIdWithActivityAsync(request.AttendanceRecordId.Value, cancellationToken);
+            if (targetRecord is null || targetRecord.ActivityId != activityId || targetRecord.UserId != userId)
+            {
+                throw new ForbiddenException("Bản ghi điểm danh được tham chiếu không thuộc về bạn hoặc hoạt động này.");
+            }
+        }
+
         if (string.IsNullOrWhiteSpace(request.Reason))
         {
             throw new BadRequestException("Vui lòng nhập lý do khiếu nại.");
@@ -646,7 +757,11 @@ public sealed class AttendanceService : IAttendanceService
             .Select(u => u.Trim())
             .ToList();
 
-        if (evidenceList.Count == 0 || evidenceList.Any(u => !u.StartsWith("evidences/", StringComparison.OrdinalIgnoreCase)))
+        if (evidenceList.Count == 0 ||
+            evidenceList.Any(u =>
+                !u.StartsWith("evidences/", StringComparison.OrdinalIgnoreCase) ||
+                u.Contains("..", StringComparison.Ordinal) ||
+                u.Contains('\\')))
         {
             throw new BadRequestException("Vui lòng đính kèm ít nhất 1 tệp minh chứng hợp lệ trong thư mục evidences/.");
         }
@@ -678,6 +793,11 @@ public sealed class AttendanceService : IAttendanceService
             ?? throw new NotFoundException("Không tìm thấy đơn khiếu nại điểm danh.");
 
         EnsureActivityScope(appeal.Activity);
+
+        if (!string.Equals(appeal.Status, "PENDING", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ConflictException($"Đơn khiếu nại đã ở trạng thái {appeal.Status}, không thể duyệt lại.");
+        }
 
         var beforeStatus = appeal.Status;
         appeal.Status = request.Approved ? "APPROVED" : "REJECTED";
@@ -720,7 +840,12 @@ public sealed class AttendanceService : IAttendanceService
                     Note = appeal.ReviewerNote ?? "Duyệt khiếu nại điểm danh"
                 }, cancellationToken);
             }
+        }
 
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        if (request.Approved)
+        {
             await _notificationService.CreateAndPushAsync(
                 appeal.UserId,
                 "APPEAL_APPROVED",
@@ -739,8 +864,6 @@ public sealed class AttendanceService : IAttendanceService
                 appeal.ActivityId,
                 cancellationToken);
         }
-
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         await _auditWriter.WriteAsync(
             actorId,
@@ -767,13 +890,13 @@ public sealed class AttendanceService : IAttendanceService
             return;
         }
 
-        var userId = _currentUser.UserId;
-        if (userId.HasValue && activity.CreatedBy == userId.Value)
+        if (activity.FacultyId.HasValue && _currentUser.CanManageFaculty(activity.FacultyId.Value))
         {
             return;
         }
 
-        if (activity.FacultyId.HasValue && _currentUser.CanManageFaculty(activity.FacultyId.Value))
+        var userId = _currentUser.UserId;
+        if (!activity.FacultyId.HasValue && userId.HasValue && activity.CreatedBy == userId.Value)
         {
             return;
         }

@@ -148,5 +148,153 @@ public static class DbSeeder
         }
 
         await context.SaveChangesAsync(cancellationToken);
+
+        // 5. Seed Default Sample Catalogs (for Role Scope & Testing)
+        var cnttFaculty = await context.Faculties
+            .FirstOrDefaultAsync(f => f.Code == "CNTT", cancellationToken);
+        if (cnttFaculty is null)
+        {
+            cnttFaculty = new Faculty
+            {
+                Code = "CNTT",
+                Name = "Khoa Công nghệ Thông tin",
+                IsActive = true
+            };
+            context.Faculties.Add(cnttFaculty);
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        var k23Cohort = await context.Cohorts
+            .FirstOrDefaultAsync(c => c.Code == "K23", cancellationToken);
+        if (k23Cohort is null)
+        {
+            k23Cohort = new Cohort
+            {
+                Code = "K23",
+                Name = "Khóa 2023",
+                AdmissionYear = 2023
+            };
+            context.Cohorts.Add(k23Cohort);
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        var cnttClass = await context.Classes
+            .FirstOrDefaultAsync(c => c.Code == "DHCNTT23A", cancellationToken);
+        if (cnttClass is null)
+        {
+            cnttClass = new ClassRoom
+            {
+                Code = "DHCNTT23A",
+                Name = "Đại học Công nghệ Thông tin 23A",
+                FacultyId = cnttFaculty.Id,
+                CohortId = k23Cohort.Id
+            };
+            context.Classes.Add(cnttClass);
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        var hasAnySemester = await context.Semesters.AnyAsync(cancellationToken);
+        if (!hasAnySemester)
+        {
+            context.Semesters.Add(new Semester
+            {
+                Name = "Học kỳ 1",
+                AcademicYear = "2026-2027",
+                StartDate = new DateOnly(2026, 9, 1),
+                EndDate = new DateOnly(2027, 1, 31),
+                IsCurrent = true
+            });
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        var hasAnyCategory = await context.ActivityCategories.AnyAsync(cancellationToken);
+        if (!hasAnyCategory)
+        {
+            context.ActivityCategories.Add(new ActivityCategory
+            {
+                Name = "Tình nguyện cộng đồng",
+                Description = "Các hoạt động tình nguyện, vệ sinh môi trường và an sinh xã hội"
+            });
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        // 6. Seed 1 Default Account per Remaining Role (ORGANIZER, STAFF, STUDENT)
+        var roleAccounts = new[]
+        {
+            new
+            {
+                Email = "organizer@dthu.edu.vn",
+                Password = "Organizer@123456",
+                FullName = "Ban tổ chức CTXH",
+                StudentCode = (string?)null,
+                RoleCode = "ORGANIZER",
+                FacultyId = (Guid?)cnttFaculty.Id,
+                CohortId = (Guid?)null,
+                ClassId = (Guid?)null,
+                RoleFacultyId = (Guid?)cnttFaculty.Id
+            },
+            new
+            {
+                Email = "staff@dthu.edu.vn",
+                Password = "Staff@123456",
+                FullName = "Cán bộ Khoa CNTT",
+                StudentCode = (string?)null,
+                RoleCode = "STAFF",
+                FacultyId = (Guid?)cnttFaculty.Id,
+                CohortId = (Guid?)null,
+                ClassId = (Guid?)null,
+                RoleFacultyId = (Guid?)cnttFaculty.Id
+            },
+            new
+            {
+                Email = "student@dthu.edu.vn",
+                Password = "Student@123456",
+                FullName = "Nguyễn Văn Sinh Viên",
+                StudentCode = (string?)"0023410001",
+                RoleCode = "STUDENT",
+                FacultyId = (Guid?)cnttFaculty.Id,
+                CohortId = (Guid?)k23Cohort.Id,
+                ClassId = (Guid?)cnttClass.Id,
+                RoleFacultyId = (Guid?)null
+            }
+        };
+
+        foreach (var acc in roleAccounts)
+        {
+            var existingUser = await context.Users
+                .FirstOrDefaultAsync(u => u.Email == acc.Email && !u.IsDeleted, cancellationToken);
+
+            if (existingUser is null)
+            {
+                var newUser = new User
+                {
+                    Email = acc.Email,
+                    StudentCode = acc.StudentCode,
+                    FullName = acc.FullName,
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword(acc.Password),
+                    FacultyId = acc.FacultyId,
+                    CohortId = acc.CohortId,
+                    ClassId = acc.ClassId,
+                    MustChangePassword = false,
+                    IsLocked = false,
+                    IsDeleted = false,
+                    CreatedAt = DateTimeOffset.UtcNow
+                };
+                context.Users.Add(newUser);
+                await context.SaveChangesAsync(cancellationToken);
+
+                if (existingRoles.TryGetValue(acc.RoleCode, out var role))
+                {
+                    context.UserRoles.Add(new UserRole
+                    {
+                        UserId = newUser.Id,
+                        RoleId = role.Id,
+                        FacultyId = acc.RoleFacultyId
+                    });
+                }
+            }
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
     }
 }

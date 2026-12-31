@@ -223,16 +223,17 @@ public sealed class AttendanceRepository : IAttendanceRepository
     public async Task<IReadOnlyList<Activity>> GetEndedActivitiesForSettlementAsync(DateTimeOffset nowUtc, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Activities
+            .AsSplitQuery()
             .Include(a => a.AttendanceSessions)
             .Include(a => a.Registrations)
             .Include(a => a.AttendanceRecords)
-            .Where(a => a.EndTime <= nowUtc &&
+            .Where(a => !a.IsArchived &&
+                        a.EndTime <= nowUtc &&
                         a.Status != "DRAFT" &&
                         a.Status != "PENDING" &&
                         a.Status != "REJECTED" &&
                         a.Status != "CANCELLED" &&
-                        (a.Registrations.Any(r => r.Status == "REGISTERED") ||
-                         a.AttendanceSessions.Count == 0))
+                        a.Registrations.Any(r => r.Status == "REGISTERED"))
             .ToListAsync(cancellationToken);
     }
 }

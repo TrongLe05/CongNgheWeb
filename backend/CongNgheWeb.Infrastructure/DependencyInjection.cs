@@ -1,14 +1,12 @@
 using CongNgheWeb.Application.Common.Interfaces;
-using CongNgheWeb.Application.Features.Audit.Services;
-using CongNgheWeb.Application.Features.Auth.Services;
-using CongNgheWeb.Application.Features.Catalogs.Services;
-using CongNgheWeb.Application.Features.Reports.Services;
 using CongNgheWeb.Application.Features.Activities.Services;
 using CongNgheWeb.Application.Features.Attendance.Services;
+using CongNgheWeb.Application.Features.Audit.Services;
 using CongNgheWeb.Application.Features.Auth.Services;
 using CongNgheWeb.Application.Features.Catalogs.Services;
 using CongNgheWeb.Application.Features.Notifications.Services;
 using CongNgheWeb.Application.Features.Registrations.Services;
+using CongNgheWeb.Application.Features.Reports.Services;
 using CongNgheWeb.Application.Features.Roles.Services;
 using CongNgheWeb.Application.Features.Users.Services;
 using CongNgheWeb.Infrastructure.BackgroundJobs;
@@ -77,6 +75,7 @@ public static class DependencyInjection
         services.AddScoped<IAttendanceRepository, AttendanceRepository>();
         services.AddScoped<IAttendanceService, AttendanceService>();
         services.AddScoped<AttendanceSettlementService>();
+        services.AddHostedService<ActivityLifecycleWorker>();
         services.AddHostedService<AttendanceSettlementWorker>();
 
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));

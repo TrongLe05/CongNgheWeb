@@ -93,9 +93,35 @@ public sealed class DapperAuditQueryRepository : IAuditQueryRepository
         var totalCount = await conn.ExecuteScalarAsync<int>(
             new CommandDefinition(countSql, parameters, cancellationToken: cancellationToken));
 
-        var rows = (await conn.QueryAsync<AuditLogDto>(
-            new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken))).ToList();
+        var rows = await conn.QueryAsync<AuditLogRow>(
+            new CommandDefinition(dataSql, parameters, cancellationToken: cancellationToken));
 
-        return (rows, totalCount);
+        var items = rows.Select(r => new AuditLogDto(
+            r.Id,
+            r.ActorId,
+            r.ActorName,
+            r.Action,
+            r.EntityName,
+            r.EntityId,
+            r.BeforeData,
+            r.AfterData,
+            r.IpAddress,
+            new DateTimeOffset(DateTime.SpecifyKind(r.CreatedAt, DateTimeKind.Utc)))).ToList();
+
+        return (items, totalCount);
+    }
+
+    private sealed class AuditLogRow
+    {
+        public Guid Id { get; set; }
+        public Guid? ActorId { get; set; }
+        public string? ActorName { get; set; }
+        public string Action { get; set; } = string.Empty;
+        public string EntityName { get; set; } = string.Empty;
+        public string? EntityId { get; set; }
+        public string? BeforeData { get; set; }
+        public string? AfterData { get; set; }
+        public string? IpAddress { get; set; }
+        public DateTime CreatedAt { get; set; }
     }
 }
