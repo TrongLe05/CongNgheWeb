@@ -15,7 +15,7 @@ export function Card({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 export function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="card-header" className={cn("flex flex-wrap items-baseline gap-x-2.5 gap-y-1 px-[18px] pt-4", className)} {...props} />
+  return <div data-slot="card-header" className={cn("flex flex-col gap-1 px-[18px] pt-4", className)} {...props} />
 }
 export function CardTitle({ className, ...props }: React.ComponentProps<"h3">) {
   return <h3 data-slot="card-title" className={cn("m-0 text-emph leading-tight font-semibold tracking-[-0.01em]", className)} {...props} />

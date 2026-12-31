@@ -5,11 +5,26 @@ import * as signalR from "@microsoft/signalr"
 const ACCESS_TOKEN_KEY = "ctxh_access_token"
 
 function resolveHubUrl(): string {
+  const explicitHubUrl = process.env.NEXT_PUBLIC_SIGNALR_URL?.trim()
+  if (explicitHubUrl) {
+    return explicitHubUrl.replace(/\/+$/, "")
+  }
   const apiUrl = (
     process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1"
   ).replace(/\/+$/, "")
   const baseOrigin = apiUrl.replace(/\/api\/v1$/i, "")
   return `${baseOrigin}/hubs/ctxh`
+}
+
+const signalRLogger: signalR.ILogger = {
+  log(logLevel: signalR.LogLevel, message: string) {
+    // Route SignalR transport/negotiation failures to console.warn instead of
+    // console.error so transient backend downtime does not trigger Next.js's
+    // dev error overlay while connect() handles failures gracefully.
+    if (logLevel >= signalR.LogLevel.Warning) {
+      console.warn(`[SignalR] ${message}`)
+    }
+  },
 }
 
 class CtxhSignalRClient {
@@ -30,7 +45,7 @@ class CtxhSignalRClient {
         },
       })
       .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
-      .configureLogging(signalR.LogLevel.Warning)
+      .configureLogging(signalRLogger)
       .build()
 
     conn.onreconnected(async () => {

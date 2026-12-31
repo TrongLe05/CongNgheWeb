@@ -26,5 +26,5 @@ export function AlertTitle({ className, ...props }: React.ComponentProps<"div">)
   return <div className={cn("col-start-2 font-semibold", className)} {...props} />
 }
 export function AlertDescription({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("col-start-2 text-body opacity-90", className)} {...props} />
+  return <div className={cn("col-start-2 min-w-0 break-words [overflow-wrap:anywhere] text-body opacity-90", className)} {...props} />
 }

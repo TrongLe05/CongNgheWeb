@@ -16,6 +16,7 @@ import {
   XCircle,
 } from "lucide-react"
 import { ApiError } from "@/lib/api-client"
+import { activityService, type ActivitySummary } from "@/services/activity-service"
 import {
   attendanceService,
   type AttendanceAppealDto,
@@ -27,6 +28,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { PageHead } from "@/components/ui/page-chrome"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
@@ -34,6 +36,7 @@ import { Separator } from "@/components/ui/separator"
 type ActiveTab = "control" | "auto_fallback" | "anomalies" | "appeals" | "records"
 
 export default function AdminAttendancePage() {
+  const [activities, setActivities] = React.useState<ActivitySummary[]>([])
   const [activityId, setActivityId] = React.useState("")
   const [activeTab, setActiveTab] = React.useState<ActiveTab>("control")
   const [durationMinutes, setDurationMinutes] = React.useState(20)
@@ -52,9 +55,32 @@ export default function AdminAttendancePage() {
   const [banner, setBanner] = React.useState<{ type: "success" | "error"; text: string } | null>(null)
   const [lastCloseResult, setLastCloseResult] = React.useState<CloseAttendanceSessionResponse | null>(null)
 
+  React.useEffect(() => {
+    let cancelled = false
+    activityService
+      .getActivities({ page: 1, pageSize: 100, sortBy: "startTime", sortOrder: "desc" })
+      .then((res) => {
+        if (!cancelled) setActivities(res.items)
+      })
+      .catch(() => {
+        // Non-blocking dropdown load; admin can still paste UUID manually
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const loadActivityData = React.useCallback(async (targetId: string) => {
     const trimmed = targetId.trim()
     if (!trimmed) return
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    if (!uuidRegex.test(trimmed)) {
+      setBanner({
+        type: "error",
+        text: "Mã hoạt động không đúng định dạng UUID (ví dụ: 84d02ebf-398b-4775-92d0-5d7715d8197e).",
+      })
+      return
+    }
     setLoading(true)
     setBanner(null)
     try {
@@ -204,15 +230,11 @@ export default function AdminAttendancePage() {
   )
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-xl font-bold text-foreground">Quản lý Điểm danh GPS & Khiếu nại</h2>
-          <p className="text-sm text-muted-foreground">
-            Mở/đóng phiên điểm danh thời gian thực, duyệt phiên AUTO_FALLBACK, xử lý ca bất thường &gt;100m và khiếu nại minh chứng.
-          </p>
-        </div>
-      </div>
+    <div className="space-y-5">
+      <PageHead
+        title="Quản lý Điểm danh GPS & Khiếu nại"
+        description="Mở/đóng phiên điểm danh thời gian thực, duyệt phiên AUTO_FALLBACK, xử lý ca bất thường >100m và khiếu nại minh chứng."
+      />
 
       {/* Activity selector bar */}
       <Card>
@@ -225,13 +247,33 @@ export default function AdminAttendancePage() {
             className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end"
           >
             <div className="md:col-span-5 space-y-1.5">
-              <Label htmlFor="activity-id-input">Mã Hoạt động (Activity UUID)</Label>
-              <Input
-                id="activity-id-input"
-                value={activityId}
-                onChange={(e) => setActivityId(e.target.value)}
-                placeholder="Nhập UUID hoạt động cần điều phối điểm danh..."
-              />
+              <Label htmlFor="activity-select">Chọn Hoạt động</Label>
+              {activities.length > 0 ? (
+                <select
+                  id="activity-select"
+                  value={activityId}
+                  onChange={(e) => {
+                    const nextId = e.target.value
+                    setActivityId(nextId)
+                    if (nextId) void loadActivityData(nextId)
+                  }}
+                  className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-control text-foreground"
+                >
+                  <option value="">-- Chọn hoạt động cần điểm danh --</option>
+                  {activities.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.title} ({a.status})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <Input
+                  id="activity-select"
+                  value={activityId}
+                  onChange={(e) => setActivityId(e.target.value)}
+                  placeholder="Nhập UUID hoạt động cần điều phối điểm danh..."
+                />
+              )}
             </div>
             <div className="md:col-span-4 space-y-1.5">
               <Label htmlFor="attendance-search">Tìm kiếm sinh viên (MSSV / Họ tên)</Label>

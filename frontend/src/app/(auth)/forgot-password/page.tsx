@@ -4,6 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { AlertCircle, CheckCircle2, KeyRound, Mail } from "lucide-react"
+import { useAuth } from "@/contexts/auth-context"
 import { apiClient, ApiError } from "@/lib/api-client"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -23,7 +24,14 @@ function getPasswordChecks(pw: string) {
 
 export default function ForgotPasswordPage() {
   const router = useRouter()
+  const { isAuthenticated, isLoading } = useAuth()
   const [step, setStep] = React.useState<1 | 2>(1)
+
+  React.useEffect(() => {
+    if (!isLoading && isAuthenticated) {
+      router.replace("/profile")
+    }
+  }, [isAuthenticated, isLoading, router])
   const [email, setEmail] = React.useState("")
   const [otpCode, setOtpCode] = React.useState("")
   const [newPassword, setNewPassword] = React.useState("")

@@ -241,7 +241,7 @@ export default function AdminActivityRegistrationsPage() {
           <CardHeader>
             <CardTitle>Cấu hình Whitelist (Mở sớm / Suất riêng)</CardTitle>
             <CardDescription>
-              Quản lý các quy tắc ưu tiên đăng ký theo Khóa (`COHORT`), Khoa (`FACULTY`), Vai trò (`ROLE`) hoặc Người dùng (`USER`).
+              Quản lý các quy tắc ưu tiên đăng ký theo Khóa (COHORT), Khoa (FACULTY), Vai trò (ROLE) hoặc Người dùng (USER).
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">

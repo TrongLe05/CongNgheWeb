@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { PageHead } from "@/components/ui/page-chrome"
 
 function formatJsonPretty(raw: string | null): string {
   if (!raw) return "— (Không có dữ liệu)"
@@ -96,16 +97,12 @@ export default function AdminAuditLogsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
-          <ScrollText className="size-5 text-primary" />
-          Nhật ký Hệ thống (Audit Logs)
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Ghi nhận toàn bộ thao tác nhạy cảm (đã lọc sạch mật khẩu, OTP và token trước khi lưu).
-        </p>
-      </div>
+    <div className="space-y-5">
+      <PageHead
+        leading={<ScrollText className="size-5 shrink-0 text-primary" />}
+        title="Nhật ký Hệ thống (Audit Logs)"
+        description="Ghi nhận toàn bộ thao tác nhạy cảm (đã lọc sạch mật khẩu, OTP và token trước khi lưu)."
+      />
 
       {/* Filters */}
       <Card>

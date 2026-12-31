@@ -24,6 +24,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { PageHead } from "@/components/ui/page-chrome"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -355,18 +356,16 @@ export default function AdminCatalogsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-heading font-bold text-foreground">Quản lý Danh mục Hệ thống</h2>
-          <p className="text-small text-muted-foreground">
-            Cấu hình Khoa, Khóa học, Lớp, Học kỳ / Năm học và Loại hoạt động CTXH.
-          </p>
-        </div>
-        <Button onClick={openCreate}>
-          <Plus />
-          Thêm mới
-        </Button>
-      </div>
+      <PageHead
+        title="Quản lý Danh mục Hệ thống"
+        description="Cấu hình Khoa, Khóa học, Lớp, Học kỳ / Năm học và Loại hoạt động CTXH."
+        actions={
+          <Button size="sm" onClick={openCreate}>
+            <Plus />
+            Thêm mới
+          </Button>
+        }
+      />
 
       {/* Flat Tabs Bar (No Gradient, Responsive) */}
       <div className="flex flex-wrap gap-1.5 border-b border-border pb-2">
@@ -482,10 +481,10 @@ export default function AdminCatalogsPage() {
                       </td>
                       <td className="px-4 py-2.5 text-right">
                         <div className="inline-flex gap-1">
-                          <Button variant="ghost" size="icon-sm" onClick={() => openEditFaculty(f)}>
+                          <Button variant="ghost" size="icon-sm" aria-label={`Chỉnh sửa ${f.name}`} onClick={() => openEditFaculty(f)}>
                             <Pencil className="size-4" />
                           </Button>
-                          <Button variant="ghost" size="icon-sm" onClick={() => void handleDelete(f.id, f.name)}>
+                          <Button variant="ghost" size="icon-sm" aria-label={`Xóa ${f.name}`} onClick={() => void handleDelete(f.id, f.name)}>
                             <Trash2 className="size-4 text-destructive" />
                           </Button>
                         </div>
@@ -519,10 +518,10 @@ export default function AdminCatalogsPage() {
                       <td className="px-4 py-2.5">{c.admissionYear}</td>
                       <td className="px-4 py-2.5 text-right">
                         <div className="inline-flex gap-1">
-                          <Button variant="ghost" size="icon-sm" onClick={() => openEditCohort(c)}>
+                          <Button variant="ghost" size="icon-sm" aria-label={`Chỉnh sửa ${c.name}`} onClick={() => openEditCohort(c)}>
                             <Pencil className="size-4" />
                           </Button>
-                          <Button variant="ghost" size="icon-sm" onClick={() => void handleDelete(c.id, c.name)}>
+                          <Button variant="ghost" size="icon-sm" aria-label={`Xóa ${c.name}`} onClick={() => void handleDelete(c.id, c.name)}>
                             <Trash2 className="size-4 text-destructive" />
                           </Button>
                         </div>
@@ -558,10 +557,10 @@ export default function AdminCatalogsPage() {
                       <td className="px-4 py-2.5">{c.cohortCode}</td>
                       <td className="px-4 py-2.5 text-right">
                         <div className="inline-flex gap-1">
-                          <Button variant="ghost" size="icon-sm" onClick={() => openEditClass(c)}>
+                          <Button variant="ghost" size="icon-sm" aria-label={`Chỉnh sửa ${c.name}`} onClick={() => openEditClass(c)}>
                             <Pencil className="size-4" />
                           </Button>
-                          <Button variant="ghost" size="icon-sm" onClick={() => void handleDelete(c.id, c.name)}>
+                          <Button variant="ghost" size="icon-sm" aria-label={`Xóa ${c.name}`} onClick={() => void handleDelete(c.id, c.name)}>
                             <Trash2 className="size-4 text-destructive" />
                           </Button>
                         </div>
@@ -613,10 +612,10 @@ export default function AdminCatalogsPage() {
                       </td>
                       <td className="px-4 py-2.5 text-right">
                         <div className="inline-flex gap-1">
-                          <Button variant="ghost" size="icon-sm" onClick={() => openEditSemester(s)}>
+                          <Button variant="ghost" size="icon-sm" aria-label={`Chỉnh sửa ${s.name}`} onClick={() => openEditSemester(s)}>
                             <Pencil className="size-4" />
                           </Button>
-                          <Button variant="ghost" size="icon-sm" onClick={() => void handleDelete(s.id, s.name)}>
+                          <Button variant="ghost" size="icon-sm" aria-label={`Xóa ${s.name}`} onClick={() => void handleDelete(s.id, s.name)}>
                             <Trash2 className="size-4 text-destructive" />
                           </Button>
                         </div>
@@ -648,10 +647,10 @@ export default function AdminCatalogsPage() {
                       <td className="px-4 py-2.5 text-muted-foreground">{cat.description || "—"}</td>
                       <td className="px-4 py-2.5 text-right">
                         <div className="inline-flex gap-1">
-                          <Button variant="ghost" size="icon-sm" onClick={() => openEditCategory(cat)}>
+                          <Button variant="ghost" size="icon-sm" aria-label={`Chỉnh sửa ${cat.name}`} onClick={() => openEditCategory(cat)}>
                             <Pencil className="size-4" />
                           </Button>
-                          <Button variant="ghost" size="icon-sm" onClick={() => void handleDelete(cat.id, cat.name)}>
+                          <Button variant="ghost" size="icon-sm" aria-label={`Xóa ${cat.name}`} onClick={() => void handleDelete(cat.id, cat.name)}>
                             <Trash2 className="size-4 text-destructive" />
                           </Button>
                         </div>

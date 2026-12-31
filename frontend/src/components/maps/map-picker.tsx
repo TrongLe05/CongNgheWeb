@@ -219,26 +219,38 @@ export function MapPicker({
     <div className="space-y-3">
       {!apiKey || mapError ? (
         <div className="rounded-lg border border-border bg-muted/40 p-4 space-y-3">
-          <Alert>
-            <AlertTriangle className="size-4" />
-            <AlertTitle>
-              {mapError ? "Không thể tải Google Maps" : "Chưa cấu hình NEXT_PUBLIC_GOOGLE_MAPS_API_KEY"}
-            </AlertTitle>
-            <AlertDescription>
-              {mapError
-                ? `${mapError} Bạn vẫn có thể xem/nhập tọa độ GPS và bán kính điểm danh thủ công bên dưới.`
-                : "Chế độ nhập tọa độ thủ công đang được bật để đảm bảo không gián đoạn thao tác. Khi thêm khóa Google Maps API, bản đồ lọc sạch POI sẽ hiển thị tự động."}
-            </AlertDescription>
-          </Alert>
-          <div className="flex flex-wrap items-center gap-4 text-small text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-              <MapPin className="size-4 text-primary" />
-              Tọa độ: {latitude.toFixed(6)}, {longitude.toFixed(6)}
-            </span>
-            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-              <Navigation className="size-4 text-primary" />
-              Bán kính điểm danh: {radiusMeters} m
-            </span>
+          {!readOnly && (
+            <Alert>
+              <AlertTriangle className="size-4" />
+              <AlertTitle>
+                {mapError ? "Không thể tải bản đồ tương tác" : "Chế độ nhập tọa độ thủ công"}
+              </AlertTitle>
+              <AlertDescription>
+                {mapError
+                  ? `${mapError} Bạn vẫn có thể nhập tọa độ GPS và bán kính điểm danh thủ công bên dưới.`
+                  : "Bản đồ trực quan chưa được kích hoạt trên môi trường này. Bạn có thể nhập trực tiếp vĩ độ, kinh độ và bán kính điểm danh bên dưới."}
+              </AlertDescription>
+            </Alert>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3 text-small text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                <MapPin className="size-4 text-primary" />
+                Tọa độ GPS: {latitude.toFixed(6)}, {longitude.toFixed(6)}
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                <Navigation className="size-4 text-primary" />
+                Bán kính điểm danh: {radiusMeters} m
+              </span>
+            </div>
+            <a
+              href={`https://www.google.com/maps?q=${encodeURIComponent(`${latitude},${longitude}`)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-caption font-medium text-primary hover:underline"
+            >
+              Mở trên Google Maps
+            </a>
           </div>
         </div>
       ) : (

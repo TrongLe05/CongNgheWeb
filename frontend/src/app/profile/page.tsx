@@ -5,10 +5,8 @@ import Link from "next/link"
 import {
   AlertCircle,
   CheckCircle2,
-  Home,
   KeyRound,
   Save,
-  ShieldCheck,
   Upload,
   User as UserIcon,
 } from "lucide-react"
@@ -19,6 +17,8 @@ import {
   type SocialWorkSummary,
   type UserDetail,
 } from "@/services/user-service"
+import { PortalFooter } from "@/components/layout/portal-footer"
+import { PortalHeader } from "@/components/layout/portal-header"
 import { SocialWorkHistoryList } from "@/components/profile/social-work-history-list"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -26,9 +26,10 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { PageHead } from "@/components/ui/page-chrome"
 
 export default function ProfilePage() {
-  const { isAuthenticated, isLoading, canAccessAdmin, changePassword } = useAuth()
+  const { isAuthenticated, isLoading, changePassword } = useAuth()
 
   const [profile, setProfile] = React.useState<UserDetail | null>(null)
   const [avatarSignedUrl, setAvatarSignedUrl] = React.useState<string | null>(null)
@@ -49,6 +50,9 @@ export default function ProfilePage() {
 
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null)
   const [successMsg, setSuccessMsg] = React.useState<string | null>(null)
+  const [summaryError, setSummaryError] = React.useState<string | null>(null)
+  const [passwordError, setPasswordError] = React.useState<string | null>(null)
+  const [passwordSuccess, setPasswordSuccess] = React.useState<string | null>(null)
 
   React.useEffect(() => {
     if (!isAuthenticated) return
@@ -88,9 +92,16 @@ export default function ProfilePage() {
     const run = async () => {
       try {
         const data = await userService.getMySocialWorkSummary(historyPage, 20)
-        if (!cancelled) setSummary(data)
-      } catch {
-        // Non-blocking error for summary
+        if (!cancelled) {
+          setSummary(data)
+          setSummaryError(null)
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setSummaryError(
+            err instanceof ApiError ? err.message : "Không thể tải tiến độ và lịch sử Công tác Xã hội.",
+          )
+        }
       } finally {
         if (!cancelled) setLoadingSummary(false)
       }
@@ -143,21 +154,25 @@ export default function ProfilePage() {
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault()
+    setPasswordError(null)
+    setPasswordSuccess(null)
+    if (newPassword.length < 8) {
+      setPasswordError("Mật khẩu mới cần tối thiểu 8 ký tự.")
+      return
+    }
     if (newPassword !== confirmPassword) {
-      setErrorMsg("Mật khẩu xác nhận không khớp.")
+      setPasswordError("Mật khẩu xác nhận không khớp.")
       return
     }
     setChangingPassword(true)
-    setErrorMsg(null)
-    setSuccessMsg(null)
     try {
       await changePassword(currentPassword, newPassword, confirmPassword)
       setCurrentPassword("")
       setNewPassword("")
       setConfirmPassword("")
-      setSuccessMsg("Đã đổi mật khẩu thành công.")
+      setPasswordSuccess("Đã đổi mật khẩu thành công.")
     } catch (err) {
-      setErrorMsg(err instanceof ApiError ? err.message : "Đổi mật khẩu thất bại.")
+      setPasswordError(err instanceof ApiError ? err.message : "Đổi mật khẩu thất bại.")
     } finally {
       setChangingPassword(false)
     }
@@ -193,35 +208,14 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="min-h-screen bg-frame text-foreground">
-      <header className="sticky top-0 z-chrome border-b border-border bg-card">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground text-caption font-bold">
-              CTXH
-            </span>
-            <h1 className="truncate text-title font-bold">Hồ sơ Cá nhân</h1>
-          </div>
-          <div className="flex items-center gap-2">
-            {canAccessAdmin && (
-              <Button asChild size="sm">
-                <Link href="/admin">
-                  <ShieldCheck />
-                  Vào Trang Quản Trị
-                </Link>
-              </Button>
-            )}
-            <Button asChild size="sm" variant="outline">
-              <Link href="/">
-                <Home />
-                Trang chủ
-              </Link>
-            </Button>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen flex flex-col bg-frame text-foreground">
+      <PortalHeader />
 
-      <main className="mx-auto max-w-6xl space-y-5 px-4 py-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 py-6">
+        <PageHead
+          title="Hồ sơ cá nhân & Sổ cái CTXH"
+          description="Cập nhật thông tin liên hệ, đổi mật khẩu và theo dõi tiến độ tích lũy 8.0 ngày Công tác xã hội."
+        />
         {errorMsg && (
           <Alert variant="destructive">
             <AlertCircle />
@@ -343,7 +337,7 @@ export default function ProfilePage() {
               </CardContent>
             </Card>
 
-            <Card>
+            <Card id="bao-mat">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <KeyRound className="size-4 text-primary" />
@@ -355,6 +349,20 @@ export default function ProfilePage() {
               </CardHeader>
               <CardContent>
                 <form onSubmit={handleChangePassword} className="space-y-3">
+                  {passwordError && (
+                    <Alert variant="destructive">
+                      <AlertCircle />
+                      <AlertTitle>Đổi mật khẩu thất bại</AlertTitle>
+                      <AlertDescription>{passwordError}</AlertDescription>
+                    </Alert>
+                  )}
+                  {passwordSuccess && (
+                    <Alert variant="success">
+                      <CheckCircle2 />
+                      <AlertTitle>Thành công</AlertTitle>
+                      <AlertDescription>{passwordSuccess}</AlertDescription>
+                    </Alert>
+                  )}
                   <div className="space-y-1.5">
                     <Label htmlFor="curr-pwd">Mật khẩu hiện tại</Label>
                     <Input
@@ -394,7 +402,14 @@ export default function ProfilePage() {
           </div>
 
           {/* Right Column: Social Work Match History */}
-          <div className="lg:col-span-7">
+          <div className="lg:col-span-7 space-y-4">
+            {summaryError && (
+              <Alert variant="destructive">
+                <AlertCircle />
+                <AlertTitle>Không thể tải lịch sử CTXH</AlertTitle>
+                <AlertDescription>{summaryError}</AlertDescription>
+              </Alert>
+            )}
             <SocialWorkHistoryList
               summary={summary}
               loading={loadingSummary}
@@ -407,6 +422,8 @@ export default function ProfilePage() {
           </div>
         </div>
       </main>
+
+      <PortalFooter />
     </div>
   )
 }

@@ -32,6 +32,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { PageHead } from "@/components/ui/page-chrome"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -91,6 +92,7 @@ export default function AdminUsersPage() {
   const [importResult, setImportResult] = React.useState<ImportStudentsResult | null>(null)
 
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null)
+  const [userFormError, setUserFormError] = React.useState<string | null>(null)
   const [successMsg, setSuccessMsg] = React.useState<string | null>(null)
   const [generatedPasswordBanner, setGeneratedPasswordBanner] = React.useState<string | null>(null)
 
@@ -262,7 +264,7 @@ export default function AdminUsersPage() {
       setUserSheetOpen(false)
       triggerReload()
     } catch (err) {
-      setErrorMsg(err instanceof ApiError ? err.message : "Không thể lưu tài khoản.")
+      setUserFormError(err instanceof ApiError ? err.message : "Không thể lưu tài khoản.")
     } finally {
       setSubmittingUser(false)
     }
@@ -361,36 +363,35 @@ export default function AdminUsersPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-heading font-bold text-foreground">Quản lý Tài khoản Người dùng</h2>
-          <p className="text-small text-muted-foreground">
-            Cấp tài khoản lẻ, Import Excel/CSV theo lớp, phân vai trò & phạm vi Khoa, khóa/mở khóa và xóa mềm.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {canImport && (
-            <Button
-              variant="outline"
-              onClick={() => {
-                setImportResult(null)
-                setImportFile(null)
-                setImportClassId(classes[0]?.id ?? "")
-                setImportSheetOpen(true)
-              }}
-            >
-              <FileSpreadsheet />
-              Import Excel / CSV
-            </Button>
-          )}
-          {canManage && (
-            <Button onClick={openCreateUser}>
-              <Plus />
-              Thêm tài khoản
-            </Button>
-          )}
-        </div>
-      </div>
+      <PageHead
+        title="Quản lý Tài khoản Người dùng"
+        description="Cấp tài khoản lẻ, Import Excel/CSV theo lớp, phân vai trò & phạm vi Khoa, khóa/mở khóa và xóa mềm."
+        actions={
+          <>
+            {canImport && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setImportResult(null)
+                  setImportFile(null)
+                  setImportClassId(classes[0]?.id ?? "")
+                  setImportSheetOpen(true)
+                }}
+              >
+                <FileSpreadsheet />
+                Import Excel / CSV
+              </Button>
+            )}
+            {canManage && (
+              <Button size="sm" onClick={openCreateUser}>
+                <Plus />
+                Thêm tài khoản
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {errorMsg && (
         <Alert variant="destructive">
@@ -637,16 +638,31 @@ export default function AdminUsersPage() {
       )}
 
       {/* Create / Edit User Sheet */}
-      <Sheet open={userSheetOpen} onOpenChange={setUserSheetOpen}>
+      <Sheet
+        open={userSheetOpen}
+        onOpenChange={(open) => {
+          setUserSheetOpen(open)
+          if (!open) setUserFormError(null)
+        }}
+      >
         <SheetContent side="right" className="overflow-y-auto">
           <SheetHeader>
             <SheetTitle>{editingUserId ? "Cập nhật tài khoản" : "Thêm tài khoản lẻ"}</SheetTitle>
             <SheetDescription>
-              Tài khoản mới luôn đặt cờ bắt buộc đổi mật khẩu ở lần đăng nhập đầu tiên.
+              {editingUserId
+                ? "Chỉnh sửa thông tin cá nhân, đơn vị và phân quyền của tài khoản."
+                : "Tài khoản mới luôn đặt cờ bắt buộc đổi mật khẩu ở lần đăng nhập đầu tiên."}
             </SheetDescription>
           </SheetHeader>
 
-          <form onSubmit={handleSubmitUser} className="mt-4 space-y-3.5 px-4 pb-6">
+          <form onSubmit={handleSubmitUser} className="mt-4 space-y-3.5 px-4 pb-2">
+            {userFormError && (
+              <Alert variant="destructive">
+                <AlertCircle />
+                <AlertTitle>Không thể lưu tài khoản</AlertTitle>
+                <AlertDescription>{userFormError}</AlertDescription>
+              </Alert>
+            )}
             <div className="space-y-1.5">
               <Label htmlFor="u-code">MSSV (để trống nếu là Cán bộ/Admin)</Label>
               <Input
@@ -798,6 +814,7 @@ export default function AdminUsersPage() {
                             type="button"
                             size="icon-sm"
                             variant="ghost"
+                            aria-label="Xóa vai trò"
                             onClick={() => removeRoleAssignmentRow(idx)}
                           >
                             <Trash2 className="size-3.5 text-destructive" />
@@ -827,7 +844,7 @@ export default function AdminUsersPage() {
               </div>
             )}
 
-            <div className="flex justify-end gap-2 pt-3">
+            <div className="sticky bottom-0 flex justify-end gap-2 border-t border-border bg-card py-3">
               <Button type="button" variant="outline" onClick={() => setUserSheetOpen(false)}>
                 Hủy
               </Button>

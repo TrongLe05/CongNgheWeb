@@ -56,9 +56,16 @@ export function RegistrationActionPanel({ activity, onUpdated }: RegistrationAct
   }
 
   const now = new Date()
+  const openAt = activity.registrationOpenAt ? new Date(activity.registrationOpenAt) : null
   const closeAt = activity.registrationCloseAt ? new Date(activity.registrationCloseAt) : null
   const endAt = new Date(activity.endTime)
+  const isBeforeOpen = Boolean(openAt && now < openAt)
   const isBeforeClose = !closeAt || now < closeAt
+  const hasEarlyWhitelist = activity.whitelists.some(
+    (w) => w.earlyAccessStartAt && now >= new Date(w.earlyAccessStartAt),
+  )
+  const isRegistrationBlockedBySchedule =
+    (activity.status === "UPCOMING" || isBeforeOpen) && !hasEarlyWhitelist
   const isWithinMandatoryExcuseWindow = now <= new Date(endAt.getTime() + 24 * 3600 * 1000)
 
   const hasActiveRegistration =
@@ -213,9 +220,20 @@ export function RegistrationActionPanel({ activity, onUpdated }: RegistrationAct
         ) : (
           <div className="space-y-2">
             {!hasActiveRegistration && !activity.isArchived && activity.status !== "ENDED" && activity.status !== "CANCELLED" && (
-              <Button type="button" className="w-full" onClick={() => void handleRegister()} disabled={busy}>
+              <Button
+                type="button"
+                className="w-full"
+                onClick={() => void handleRegister()}
+                disabled={busy || isRegistrationBlockedBySchedule || !isBeforeClose}
+              >
                 <UserPlus />
-                {busy ? "Đang xử lý..." : "Đăng ký tham gia"}
+                {busy
+                  ? "Đang xử lý..."
+                  : isRegistrationBlockedBySchedule
+                    ? "Chưa mở đăng ký"
+                    : !isBeforeClose
+                      ? "Đã hết hạn đăng ký"
+                      : "Đăng ký tham gia"}
               </Button>
             )}
 

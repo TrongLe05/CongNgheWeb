@@ -21,7 +21,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Label } from "@/components/ui/label"
+import { FilterField, PageHead } from "@/components/ui/page-chrome"
+import { StatCard } from "@/components/ui/stat-card"
 
 export default function AdminDashboardPage() {
   const { hasPermission } = useAuth()
@@ -105,92 +106,84 @@ export default function AdminDashboardPage() {
   }, [dashboard])
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-xl font-bold text-foreground">Tổng quan Công tác Xã hội</h2>
-          <p className="text-sm text-muted-foreground">
-            Thống kê trực quan theo phạm vi quyền hạn (toàn trường, Khoa, hoặc hoạt động do BTC tạo).
-          </p>
-        </div>
+    <div className="space-y-5">
+      <PageHead
+        title="Tổng quan Công tác Xã hội"
+        description="Thống kê trực quan theo phạm vi quyền hạn (toàn trường, Khoa, hoặc hoạt động do BTC tạo)."
+        actions={
+          <>
+            {hasPermission("reports.export") && (
+              <Button asChild size="sm" variant="outline">
+                <Link href="/admin/reports">
+                  <FileSpreadsheet className="size-4" />
+                  Xuất báo cáo Excel/PDF
+                </Link>
+              </Button>
+            )}
+            {hasPermission("audit.view") && (
+              <Button asChild size="sm" variant="outline">
+                <Link href="/admin/audit-logs">
+                  <ScrollText className="size-4" />
+                  Nhật ký hệ thống
+                </Link>
+              </Button>
+            )}
+          </>
+        }
+      />
 
-        <div className="flex flex-wrap gap-2">
-          {hasPermission("reports.export") && (
-            <Button asChild size="sm" variant="outline">
-              <Link href="/admin/reports">
-                <FileSpreadsheet className="size-4" />
-                Xuất báo cáo Excel/PDF
-              </Link>
-            </Button>
-          )}
-          {hasPermission("audit.view") && (
-            <Button asChild size="sm" variant="outline">
-              <Link href="/admin/audit-logs">
-                <ScrollText className="size-4" />
-                Nhật ký hệ thống
-              </Link>
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* Filter bar */}
+      {/* DTHU Kit Filter Bar */}
       {canViewReports && (
-        <Card>
-          <CardContent className="pt-6">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:items-end">
-              <div className="space-y-1.5">
-                <Label htmlFor="dashboard-semester">Học kỳ</Label>
-                <select
-                  id="dashboard-semester"
-                  value={selectedSemesterId}
-                  onChange={(e) => setSelectedSemesterId(e.target.value)}
-                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                >
-                  <option value="">Tất cả học kỳ</option>
-                  {semesters.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({s.academicYear})
-                    </option>
-                  ))}
-                </select>
-              </div>
+        <div className="flex flex-wrap items-center gap-2.5 rounded-lg border border-border bg-card p-3 shadow-sm">
+          <FilterField label="Học kỳ" className="w-full sm:w-64">
+            <select
+              id="dashboard-semester"
+              aria-label="Học kỳ"
+              value={selectedSemesterId}
+              onChange={(e) => setSelectedSemesterId(e.target.value)}
+              className="h-full min-w-0 flex-1 bg-transparent px-2 text-small font-medium text-foreground outline-none"
+            >
+              <option value="">Tất cả học kỳ</option>
+              {semesters.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.academicYear})
+                </option>
+              ))}
+            </select>
+          </FilterField>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="dashboard-faculty">Khoa</Label>
-                <select
-                  id="dashboard-faculty"
-                  value={selectedFacultyId}
-                  onChange={(e) => setSelectedFacultyId(e.target.value)}
-                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                >
-                  <option value="">Theo phạm vi mặc định</option>
-                  {faculties.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name} ({f.code})
-                    </option>
-                  ))}
-                </select>
-              </div>
+          <FilterField label="Khoa" className="w-full sm:w-64">
+            <select
+              id="dashboard-faculty"
+              aria-label="Khoa"
+              value={selectedFacultyId}
+              onChange={(e) => setSelectedFacultyId(e.target.value)}
+              className="h-full min-w-0 flex-1 bg-transparent px-2 text-small font-medium text-foreground outline-none"
+            >
+              <option value="">Theo phạm vi mặc định</option>
+              {faculties.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name} ({f.code})
+                </option>
+              ))}
+            </select>
+          </FilterField>
 
-              <div className="flex items-center justify-end">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={loading}
-                  onClick={() => {
-                    setSelectedSemesterId("")
-                    setSelectedFacultyId("")
-                  }}
-                >
-                  <RefreshCw className="size-4" />
-                  Đặt lại bộ lọc
-                </Button>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={loading}
+            className="sm:ml-auto"
+            onClick={() => {
+              setSelectedSemesterId("")
+              setSelectedFacultyId("")
+            }}
+          >
+            <RefreshCw className="size-4" />
+            Đặt lại bộ lọc
+          </Button>
+        </div>
       )}
 
       {error && (
@@ -201,63 +194,41 @@ export default function AdminDashboardPage() {
         </Alert>
       )}
 
-      {/* 4 Flat KPI Cards (No Gradient) */}
+      {/* 4 DTHU Kit Flat StatCards (No Gradient) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Tổng số sinh viên</CardTitle>
-            <Users className="size-4 text-primary" />
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold text-foreground">
-              {dashboard ? dashboard.totalStudents.toLocaleString("vi-VN") : "—"}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">Chỉ tính tài khoản STUDENT đang hoạt động</p>
-          </CardContent>
-        </Card>
+        <StatCard
+          label="Tổng số sinh viên"
+          value={dashboard ? dashboard.totalStudents.toLocaleString("vi-VN") : "—"}
+          description="Chỉ tính tài khoản STUDENT đang hoạt động"
+          icon={<Users className="text-primary" />}
+        />
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Tổng hoạt động CTXH</CardTitle>
-            <CalendarCheck2 className="size-4 text-primary" />
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold text-foreground">
-              {dashboard ? dashboard.totalActivities.toLocaleString("vi-VN") : "—"}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">Hoạt động đã phê duyệt / triển khai</p>
-          </CardContent>
-        </Card>
+        <StatCard
+          label="Tổng hoạt động CTXH"
+          value={dashboard ? dashboard.totalActivities.toLocaleString("vi-VN") : "—"}
+          description="Hoạt động đã phê duyệt / triển khai"
+          icon={<CalendarCheck2 className="text-primary" />}
+        />
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Tỷ lệ tham gia TB</CardTitle>
-            <TrendingUp className="size-4 text-primary" />
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold text-foreground">
-              {dashboard ? `${dashboard.averageAttendanceRatePercent.toFixed(1)}%` : "—"}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">Hoàn thành trên tổng lượt đăng ký</p>
-          </CardContent>
-        </Card>
+        <StatCard
+          label="Tỷ lệ tham gia TB"
+          value={dashboard ? `${dashboard.averageAttendanceRatePercent.toFixed(1)}%` : "—"}
+          description="Hoàn thành trên tổng lượt đăng ký"
+          icon={<TrendingUp className="text-primary" />}
+          tone="primary"
+        />
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Đạt chuẩn ≥ 8.0 ngày</CardTitle>
-            <Award className="size-4 text-primary" />
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold text-foreground">
-              {dashboard ? `${completionPercent.toFixed(1)}%` : "—"}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {dashboard
-                ? `${dashboard.studentsMetTargetCount} đạt · ${dashboard.studentsBelowTargetCount} chưa đạt`
-                : "Tích lũy toàn khóa"}
-            </p>
-          </CardContent>
-        </Card>
+        <StatCard
+          label="Đạt chuẩn ≥ 8.0 ngày"
+          value={dashboard ? `${completionPercent.toFixed(1)}%` : "—"}
+          description={
+            dashboard
+              ? `${dashboard.studentsMetTargetCount} đạt · ${dashboard.studentsBelowTargetCount} chưa đạt`
+              : "Tích lũy toàn khóa"
+          }
+          icon={<Award className="text-success" />}
+          tone="success"
+        />
       </div>
 
       {/* Flat Charts (No Gradient) */}
@@ -336,7 +307,9 @@ export default function AdminDashboardPage() {
               <div className="h-4 w-full rounded-sm bg-muted overflow-hidden">
                 <div
                   className="h-full bg-amber-500"
-                  style={{ width: `${Math.max(0, 100 - completionPercent)}%` }}
+                  style={{
+                    width: `${!dashboard || dashboard.totalStudents === 0 ? 0 : Math.max(0, 100 - completionPercent)}%`,
+                  }}
                 />
               </div>
             </div>

@@ -25,6 +25,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { PageHead } from "@/components/ui/page-chrome"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -270,18 +271,16 @@ export default function AdminRolesPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-heading font-bold text-foreground">Quản lý Vai trò & Phân quyền</h2>
-          <p className="text-small text-muted-foreground">
-            Cấu hình Dynamic RBAC: quản lý vai trò và ma trận quyền chi tiết theo từng module.
-          </p>
-        </div>
-        <Button onClick={openCreateModal}>
-          <Plus />
-          Tạo vai trò mới
-        </Button>
-      </div>
+      <PageHead
+        title="Quản lý Vai trò & Phân quyền"
+        description="Cấu hình Dynamic RBAC: quản lý vai trò và ma trận quyền chi tiết theo từng module."
+        actions={
+          <Button size="sm" onClick={openCreateModal}>
+            <Plus />
+            Tạo vai trò mới
+          </Button>
+        }
+      />
 
       {errorMsg && (
         <Alert variant="destructive">
@@ -299,9 +298,9 @@ export default function AdminRolesPage() {
         </Alert>
       )}
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Left: Role list */}
-        <Card className="xl:col-span-5">
+        <Card className="lg:col-span-5">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <ShieldCheck className="size-4 text-primary" />
@@ -334,23 +333,18 @@ export default function AdminRolesPage() {
                   return (
                     <div
                       key={role.id}
-                      onClick={() => void selectRole(role.id)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault()
-                          void selectRole(role.id)
-                        }
-                      }}
-                      className={`rounded-md border p-3 transition-colors cursor-pointer ${
+                      className={`rounded-md border p-3 transition-colors ${
                         isSelected
                           ? "border-primary bg-accent"
                           : "border-border bg-card hover:bg-muted/40"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => void selectRole(role.id)}
+                          className="min-w-0 flex-1 text-left cursor-pointer"
+                        >
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-semibold text-foreground">{role.name}</span>
                             <Badge variant="outline">{role.code}</Badge>
@@ -368,12 +362,9 @@ export default function AdminRolesPage() {
                             <span>•</span>
                             <span>{role.userCount} người dùng</span>
                           </div>
-                        </div>
+                        </button>
 
-                        <div
-                          className="flex shrink-0 items-center gap-1"
-                          onClick={(e) => e.stopPropagation()}
-                        >
+                        <div className="flex shrink-0 items-center gap-1">
                           <Button
                             type="button"
                             variant="ghost"
@@ -433,7 +424,7 @@ export default function AdminRolesPage() {
         </Card>
 
         {/* Right: Permission matrix */}
-        <Card className="xl:col-span-7">
+        <Card className="lg:col-span-7">
           <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <CardTitle>

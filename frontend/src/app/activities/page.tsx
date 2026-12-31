@@ -7,10 +7,8 @@ import {
   Award,
   CalendarDays,
   Clock,
-  Home,
   MapPin,
   Search,
-  Shield,
   Users,
 } from "lucide-react"
 import { useAuth } from "@/contexts/auth-context"
@@ -22,11 +20,14 @@ import {
   type ActivitySummary,
 } from "@/services/activity-service"
 import { catalogService, type Faculty, type Semester } from "@/services/catalog-service"
+import { PortalFooter } from "@/components/layout/portal-footer"
+import { PortalHeader } from "@/components/layout/portal-header"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { FilterField, FilterToggle, PageHead } from "@/components/ui/page-chrome"
 
 function getStatusVariant(status: ActivityStatus): "default" | "secondary" | "destructive" | "warning" | "success" | "info" | "outline" {
   switch (status) {
@@ -60,7 +61,7 @@ function formatDateTime(value: string | null) {
 }
 
 export default function ActivitiesPage() {
-  const { isAuthenticated, canAccessAdmin } = useAuth()
+  const { isAuthenticated } = useAuth()
   const [tab, setTab] = React.useState<"active" | "archived">("active")
   const [search, setSearch] = React.useState("")
   const [status, setStatus] = React.useState("")
@@ -132,36 +133,9 @@ export default function ActivitiesPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-frame text-foreground">
-      {/* Flat DTHU Navy Header (No Gradient) */}
-      <header className="sticky top-0 z-chrome border-b border-sidebar-border bg-dthu-navy text-white">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
-          <Link href="/" className="flex items-center gap-2.5 font-bold text-white">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-dthu-gold text-dthu-navy-dark font-bold">
-              CTXH
-            </span>
-            <span className="truncate text-lead">Hoạt động Công tác Xã hội</span>
-          </Link>
+      <PortalHeader />
 
-          <div className="flex items-center gap-2">
-            <Button asChild size="sm" variant="outline" className="border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white">
-              <Link href="/">
-                <Home />
-                Trang chủ
-              </Link>
-            </Button>
-            {canAccessAdmin && (
-              <Button asChild size="sm" variant="secondary">
-                <Link href="/admin/activities">
-                  <Shield />
-                  Quản trị hoạt động
-                </Link>
-              </Button>
-            )}
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 space-y-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 space-y-5">
         {!isAuthenticated ? (
           <Card>
             <CardHeader>
@@ -178,43 +152,40 @@ export default function ActivitiesPage() {
           </Card>
         ) : (
           <>
-            {/* Tabs: Active vs Archive */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex rounded-lg border border-border bg-card p-1">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={tab === "active" ? "default" : "ghost"}
-                  onClick={() => {
-                    setTab("active")
-                    setPage(1)
-                  }}
-                >
-                  <CalendarDays />
-                  Hoạt động hiện hành
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={tab === "archived" ? "default" : "ghost"}
-                  onClick={() => {
-                    setTab("archived")
-                    setPage(1)
-                  }}
-                >
-                  <Archive />
-                  Kho lưu trữ
-                </Button>
-              </div>
-              <p className="text-small text-muted-foreground">
-                Tổng cộng <span className="font-semibold text-foreground">{totalCount}</span> hoạt động
-              </p>
-            </div>
+            {/* DTHU Kit PageHead + FilterToggle tabs */}
+            <PageHead
+              title="Danh sách hoạt động CTXH"
+              description={`Tổng cộng ${totalCount} hoạt động`}
+              actions={
+                <>
+                  <FilterToggle
+                    pressed={tab === "active"}
+                    onClick={() => {
+                      setTab("active")
+                      setPage(1)
+                    }}
+                  >
+                    <CalendarDays />
+                    Hoạt động hiện hành
+                  </FilterToggle>
+                  <FilterToggle
+                    pressed={tab === "archived"}
+                    onClick={() => {
+                      setTab("archived")
+                      setPage(1)
+                    }}
+                  >
+                    <Archive />
+                    Kho lưu trữ
+                  </FilterToggle>
+                </>
+              }
+            />
 
-            {/* Filter Bar */}
-            <Card>
-              <CardContent className="pt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
-                <div className="relative sm:col-span-2">
+            {/* DTHU Kit Filter Bar — Clean 2-tier layout, zero truncation */}
+            <div className="rounded-lg border border-border bg-card p-3.5 shadow-sm space-y-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <div className="relative flex-1 min-w-0">
                   <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     value={search}
@@ -227,91 +198,103 @@ export default function ActivitiesPage() {
                   />
                 </div>
 
-                {tab === "active" && (
+                <FilterField label="Sắp xếp" className="sm:w-72">
                   <select
-                    aria-label="Lọc theo trạng thái"
-                    value={status}
+                    aria-label="Sắp xếp"
+                    value={`${sortBy}:${sortOrder}`}
                     onChange={(e) => {
-                      setStatus(e.target.value)
+                      const [col, dir] = e.target.value.split(":")
+                      setSortBy(col)
+                      setSortOrder(dir as "asc" | "desc")
                       setPage(1)
                     }}
-                    className="h-9 rounded-md border border-input bg-card px-3 text-small text-foreground"
+                    className="h-full min-w-0 flex-1 bg-transparent px-2 text-small font-medium text-foreground outline-none"
                   >
-                    <option value="">Tất cả trạng thái</option>
-                    <option value="UPCOMING">Sắp mở</option>
-                    <option value="REGISTRATION_OPEN">Đang mở đăng ký</option>
-                    <option value="REGISTRATION_CLOSED">Đã đóng đăng ký</option>
-                    <option value="IN_PROGRESS">Đang diễn ra</option>
-                    <option value="ENDED">Đã kết thúc</option>
+                    <option value="startTime:desc">Ngày diễn ra (Mới nhất)</option>
+                    <option value="startTime:asc">Ngày diễn ra (Sớm nhất)</option>
+                    <option value="socialWorkDays:desc">Số ngày CTXH (Cao → Thấp)</option>
+                    <option value="title:asc">Tên hoạt động (A → Z)</option>
                   </select>
+                </FilterField>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                {tab === "active" && (
+                  <FilterField label="Trạng thái">
+                    <select
+                      aria-label="Lọc theo trạng thái"
+                      value={status}
+                      onChange={(e) => {
+                        setStatus(e.target.value)
+                        setPage(1)
+                      }}
+                      className="h-full min-w-0 flex-1 bg-transparent px-2 text-small font-medium text-foreground outline-none"
+                    >
+                      <option value="">Tất cả</option>
+                      <option value="UPCOMING">Sắp mở</option>
+                      <option value="REGISTRATION_OPEN">Đang mở đăng ký</option>
+                      <option value="REGISTRATION_CLOSED">Đã đóng đăng ký</option>
+                      <option value="IN_PROGRESS">Đang diễn ra</option>
+                      <option value="ENDED">Đã kết thúc</option>
+                    </select>
+                  </FilterField>
                 )}
 
-                <select
-                  aria-label="Lọc theo Khoa"
-                  value={facultyId}
-                  onChange={(e) => {
-                    setFacultyId(e.target.value)
-                    setPage(1)
-                  }}
-                  className="h-9 rounded-md border border-input bg-card px-3 text-small text-foreground"
-                >
-                  <option value="">Tất cả Khoa / Đơn vị</option>
-                  {faculties.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name}
-                    </option>
-                  ))}
-                </select>
+                <FilterField label="Khoa">
+                  <select
+                    aria-label="Lọc theo Khoa"
+                    value={facultyId}
+                    onChange={(e) => {
+                      setFacultyId(e.target.value)
+                      setPage(1)
+                    }}
+                    className="h-full min-w-0 flex-1 bg-transparent px-2 text-small font-medium text-foreground outline-none"
+                  >
+                    <option value="">Tất cả</option>
+                    {faculties.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                      </option>
+                    ))}
+                  </select>
+                </FilterField>
 
-                <select
-                  aria-label="Lọc theo Học kỳ"
-                  value={semesterId}
-                  onChange={(e) => {
-                    setSemesterId(e.target.value)
-                    setPage(1)
-                  }}
-                  className="h-9 rounded-md border border-input bg-card px-3 text-small text-foreground"
-                >
-                  <option value="">Tất cả Học kỳ</option>
-                  {semesters.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+                <FilterField label="Học kỳ">
+                  <select
+                    aria-label="Lọc theo Học kỳ"
+                    value={semesterId}
+                    onChange={(e) => {
+                      setSemesterId(e.target.value)
+                      setPage(1)
+                    }}
+                    className="h-full min-w-0 flex-1 bg-transparent px-2 text-small font-medium text-foreground outline-none"
+                  >
+                    <option value="">Tất cả</option>
+                    {semesters.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </FilterField>
 
-                <select
-                  aria-label="Lọc bắt buộc"
-                  value={mandatoryFilter}
-                  onChange={(e) => {
-                    setMandatoryFilter(e.target.value as "" | "true" | "false")
-                    setPage(1)
-                  }}
-                  className="h-9 rounded-md border border-input bg-card px-3 text-small text-foreground"
-                >
-                  <option value="">Tất cả hình thức</option>
-                  <option value="true">Bắt buộc</option>
-                  <option value="false">Tự chọn</option>
-                </select>
-
-                <select
-                  aria-label="Sắp xếp"
-                  value={`${sortBy}:${sortOrder}`}
-                  onChange={(e) => {
-                    const [col, dir] = e.target.value.split(":")
-                    setSortBy(col)
-                    setSortOrder(dir as "asc" | "desc")
-                    setPage(1)
-                  }}
-                  className="h-9 rounded-md border border-input bg-card px-3 text-small text-foreground"
-                >
-                  <option value="startTime:desc">Ngày diễn ra (Mới nhất)</option>
-                  <option value="startTime:asc">Ngày diễn ra (Sớm nhất)</option>
-                  <option value="socialWorkDays:desc">Số ngày CTXH (Cao → Thấp)</option>
-                  <option value="title:asc">Tên hoạt động (A → Z)</option>
-                </select>
-              </CardContent>
-            </Card>
+                <FilterField label="Hình thức">
+                  <select
+                    aria-label="Lọc bắt buộc"
+                    value={mandatoryFilter}
+                    onChange={(e) => {
+                      setMandatoryFilter(e.target.value as "" | "true" | "false")
+                      setPage(1)
+                    }}
+                    className="h-full min-w-0 flex-1 bg-transparent px-2 text-small font-medium text-foreground outline-none"
+                  >
+                    <option value="">Tất cả</option>
+                    <option value="true">Bắt buộc</option>
+                    <option value="false">Tự chọn</option>
+                  </select>
+                </FilterField>
+              </div>
+            </div>
 
             {error && (
               <Alert variant="destructive">
@@ -348,11 +331,11 @@ export default function ActivitiesPage() {
                         />
                       </div>
                     ) : (
-                      <div className="flex h-24 w-full items-center justify-between border-b border-border bg-muted/50 px-4">
-                        <span className="text-caption font-semibold uppercase tracking-wide text-muted-foreground">
+                      <div className="flex h-11 w-full items-center justify-between border-b border-border bg-secondary px-4">
+                        <span className="truncate text-caption font-semibold uppercase tracking-wide text-muted-foreground">
                           {activity.categoryName || "Hoạt động CTXH"}
                         </span>
-                        <Award className="size-5 text-primary" />
+                        <Award className="size-4 shrink-0 text-primary" />
                       </div>
                     )}
 
@@ -427,6 +410,8 @@ export default function ActivitiesPage() {
           </>
         )}
       </main>
+
+      <PortalFooter />
     </div>
   )
 }

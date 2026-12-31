@@ -36,6 +36,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { PageHead } from "@/components/ui/page-chrome"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
@@ -301,9 +302,48 @@ export default function AdminActivitiesPage() {
   }
 
   const handleSave = async (isDraft: boolean) => {
-    setSubmitting(true)
     setError(null)
     setNotice(null)
+
+    if (!form.title.trim()) {
+      setError("Vui lòng nhập tên hoạt động.")
+      window.scrollTo({ top: 0, behavior: "smooth" })
+      return
+    }
+    if (!form.semesterId) {
+      setError("Vui lòng chọn học kỳ cho hoạt động.")
+      window.scrollTo({ top: 0, behavior: "smooth" })
+      return
+    }
+    if (!form.categoryId) {
+      setError("Vui lòng chọn loại hoạt động.")
+      window.scrollTo({ top: 0, behavior: "smooth" })
+      return
+    }
+    if (!form.locationName.trim()) {
+      setError("Vui lòng nhập tên địa điểm tổ chức.")
+      window.scrollTo({ top: 0, behavior: "smooth" })
+      return
+    }
+    const startMs = new Date(form.startTime).getTime()
+    const endMs = new Date(form.endTime).getTime()
+    if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs <= startMs) {
+      setError("Thời gian kết thúc phải lớn hơn thời gian bắt đầu.")
+      window.scrollTo({ top: 0, behavior: "smooth" })
+      return
+    }
+    if (!Number.isFinite(Number(form.maxParticipants)) || Number(form.maxParticipants) <= 0) {
+      setError("Số lượng tham gia tối đa phải lớn hơn 0.")
+      window.scrollTo({ top: 0, behavior: "smooth" })
+      return
+    }
+    if (!Number.isFinite(Number(form.socialWorkDays)) || Number(form.socialWorkDays) <= 0) {
+      setError("Số ngày CTXH quy đổi phải lớn hơn 0.")
+      window.scrollTo({ top: 0, behavior: "smooth" })
+      return
+    }
+
+    setSubmitting(true)
     try {
       const payload = buildPayload(isDraft)
       if (editingId) {
@@ -346,21 +386,19 @@ export default function AdminActivitiesPage() {
     status === "DRAFT" || status === "PENDING" || status === "REJECTED"
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-heading font-bold text-foreground">Quản lý Hoạt động CTXH</h2>
-          <p className="text-small text-muted-foreground">
-            Tạo mới, chọn tọa độ trên Google Maps, duyệt hoạt động theo phạm vi Khoa và theo dõi kho lưu trữ.
-          </p>
-        </div>
-        {canCreate && (
-          <Button type="button" onClick={openCreateForm}>
-            <Plus />
-            Tạo hoạt động mới
-          </Button>
-        )}
-      </div>
+    <div className="space-y-5">
+      <PageHead
+        title="Quản lý Hoạt động CTXH"
+        description="Tạo mới, chọn tọa độ trên Google Maps, duyệt hoạt động theo phạm vi Khoa và theo dõi kho lưu trữ."
+        actions={
+          canCreate ? (
+            <Button type="button" size="sm" onClick={openCreateForm}>
+              <Plus />
+              Tạo hoạt động mới
+            </Button>
+          ) : undefined
+        }
+      />
 
       {error && (
         <Alert variant="destructive">
@@ -381,7 +419,7 @@ export default function AdminActivitiesPage() {
           <CardHeader>
             <CardTitle>{editingId ? "Chỉnh sửa hoạt động CTXH" : "Tạo hoạt động CTXH mới"}</CardTitle>
             <CardDescription>
-              Điền đầy đủ thời gian, tọa độ địa điểm (`MapPicker`), đối tượng áp dụng và quy tắc Whitelist (nếu có).
+              Điền đầy đủ thời gian, tọa độ địa điểm, đối tượng áp dụng và quy tắc Whitelist (nếu có).
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
