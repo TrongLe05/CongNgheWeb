@@ -11,12 +11,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
 
-export function NotificationBell() {
+export function NotificationBell({ tone = "light" }: { tone?: "light" | "navy" }) {
   const { isAuthenticated } = useAuth()
   const [open, setOpen] = React.useState(false)
   const [items, setItems] = React.useState<NotificationItem[]>([])
   const [unreadCount, setUnreadCount] = React.useState(0)
   const [loading, setLoading] = React.useState(false)
+  const [hasLoaded, setHasLoaded] = React.useState(false)
   const containerRef = React.useRef<HTMLDivElement>(null)
 
   const loadNotifications = React.useCallback(async () => {
@@ -26,6 +27,7 @@ export function NotificationBell() {
       const res = await notificationService.getMyNotifications({ page: 1, pageSize: 15 })
       setItems(res.items)
       setUnreadCount(res.unreadCount)
+      setHasLoaded(true)
     } catch {
       // Non-blocking bell fetch
     } finally {
@@ -43,6 +45,7 @@ export function NotificationBell() {
         if (!cancelled) {
           setItems(res.items)
           setUnreadCount(res.unreadCount)
+          setHasLoaded(true)
         }
       } catch {
         // Non-blocking bell fetch
@@ -51,18 +54,14 @@ export function NotificationBell() {
 
     void init()
 
-    let unsubscribe: (() => void) | undefined
-    void signalRClient.connect().then(() => {
-      if (cancelled) return
-      unsubscribe = signalRClient.on<NotificationItem>("NotificationReceived", (incoming) => {
-        setItems((prev) => [incoming, ...prev.filter((i) => i.id !== incoming.id)].slice(0, 20))
-        setUnreadCount((prev) => prev + 1)
-      })
+    const unsubscribe = signalRClient.on<NotificationItem>("NotificationReceived", (incoming) => {
+      setItems((prev) => [incoming, ...prev.filter((i) => i.id !== incoming.id)].slice(0, 20))
+      setUnreadCount((prev) => prev + 1)
     })
 
     return () => {
       cancelled = true
-      unsubscribe?.()
+      unsubscribe()
     }
   }, [isAuthenticated])
 
@@ -105,7 +104,7 @@ export function NotificationBell() {
     <div ref={containerRef} className="relative">
       <Button
         type="button"
-        variant="outline"
+        variant="ghost"
         size="icon-sm"
         onClick={() => {
           const next = !open
@@ -113,18 +112,23 @@ export function NotificationBell() {
           if (next) void loadNotifications()
         }}
         aria-label="Thông báo"
-        className="relative"
+        className={cn(
+          "relative size-9 rounded-md",
+          tone === "navy"
+            ? "text-white hover:bg-white/10 hover:text-white"
+            : "text-primary hover:bg-primary/[0.06] hover:text-primary",
+        )}
       >
-        <Bell className="size-4" />
+        <Bell className="size-[18px]" />
         {unreadCount > 0 && (
-          <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
+          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
         )}
       </Button>
 
       {open && (
-        <Card className="absolute right-0 top-10 z-50 w-[320px] sm:w-[380px] shadow-lg border-border bg-card">
+        <Card className="absolute right-0 top-10 z-50 w-[min(360px,calc(100vw-2rem))] shadow-lg border-border bg-card">
           <CardHeader className="flex flex-row items-center justify-between gap-2 py-3 px-4">
             <div className="flex items-center gap-2">
               <CardTitle className="text-sm font-semibold">Thông báo</CardTitle>
@@ -144,7 +148,7 @@ export function NotificationBell() {
           </CardHeader>
           <Separator />
           <CardContent className="max-h-[360px] overflow-y-auto p-0">
-            {loading && items.length === 0 ? (
+            {loading && !hasLoaded && items.length === 0 ? (
               <p className="p-4 text-center text-xs text-muted-foreground">Đang tải thông báo...</p>
             ) : items.length === 0 ? (
               <p className="p-6 text-center text-xs text-muted-foreground">Chưa có thông báo nào.</p>

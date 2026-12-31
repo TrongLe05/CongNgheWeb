@@ -134,10 +134,80 @@ public sealed class ActivityRepository : IActivityRepository
         using var conn = await _connectionFactory.CreateConnectionAsync(cancellationToken);
         var total = await conn.ExecuteScalarAsync<int>(
             new CommandDefinition(countSql, parameters, cancellationToken: cancellationToken));
-        var items = (await conn.QueryAsync<ActivitySummaryDto>(
-            new CommandDefinition(itemsSql, parameters, cancellationToken: cancellationToken))).ToList();
+        var rows = await conn.QueryAsync<ActivitySummaryRow>(
+            new CommandDefinition(itemsSql, parameters, cancellationToken: cancellationToken));
+
+        var items = rows.Select(r => new ActivitySummaryDto(
+            r.Id,
+            r.Title,
+            r.Description,
+            r.CoverImageUrl,
+            r.FacultyId,
+            r.FacultyName,
+            r.OrganizerUnitName,
+            r.SemesterId,
+            r.SemesterName,
+            r.CategoryId,
+            r.CategoryName,
+            r.LocationName,
+            r.Latitude,
+            r.Longitude,
+            r.GeofenceRadiusMeters,
+            ToUtcOffset(r.StartTime),
+            ToUtcOffset(r.EndTime),
+            ToUtcOffset(r.RegistrationOpenAt),
+            ToUtcOffset(r.RegistrationCloseAt),
+            r.MaxParticipants,
+            r.RegisteredCount,
+            r.WaitlistedCount,
+            r.SocialWorkDays,
+            r.IsMandatory,
+            r.Status,
+            r.IsArchived,
+            ToUtcOffset(r.ArchivedAt),
+            r.CreatedBy,
+            ToUtcOffset(r.CreatedAt))).ToList();
 
         return new PagedResult<ActivitySummaryDto>(items, query.Page, query.PageSize, total);
+    }
+
+    private static DateTimeOffset ToUtcOffset(DateTime dt)
+        => new(DateTime.SpecifyKind(dt, DateTimeKind.Utc));
+
+    private static DateTimeOffset? ToUtcOffset(DateTime? dt)
+        => dt.HasValue ? new DateTimeOffset(DateTime.SpecifyKind(dt.Value, DateTimeKind.Utc)) : null;
+
+    private sealed class ActivitySummaryRow
+    {
+        public Guid Id { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public string? CoverImageUrl { get; set; }
+        public Guid? FacultyId { get; set; }
+        public string? FacultyName { get; set; }
+        public string? OrganizerUnitName { get; set; }
+        public Guid SemesterId { get; set; }
+        public string? SemesterName { get; set; }
+        public Guid CategoryId { get; set; }
+        public string? CategoryName { get; set; }
+        public string LocationName { get; set; } = string.Empty;
+        public double Latitude { get; set; }
+        public double Longitude { get; set; }
+        public int GeofenceRadiusMeters { get; set; }
+        public DateTime StartTime { get; set; }
+        public DateTime EndTime { get; set; }
+        public DateTime? RegistrationOpenAt { get; set; }
+        public DateTime? RegistrationCloseAt { get; set; }
+        public int MaxParticipants { get; set; }
+        public int RegisteredCount { get; set; }
+        public int WaitlistedCount { get; set; }
+        public decimal SocialWorkDays { get; set; }
+        public bool IsMandatory { get; set; }
+        public string Status { get; set; } = string.Empty;
+        public bool IsArchived { get; set; }
+        public DateTime? ArchivedAt { get; set; }
+        public Guid CreatedBy { get; set; }
+        public DateTime CreatedAt { get; set; }
     }
 
     public Task<Activity?> GetByIdWithDetailsAsync(Guid id, CancellationToken cancellationToken = default)

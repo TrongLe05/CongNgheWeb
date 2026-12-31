@@ -18,6 +18,7 @@ public sealed class UserManagementService : IUserManagementService
     private readonly IPermissionCacheInvalidator _cacheInvalidator;
     private readonly IMandatoryAssignmentService _mandatoryAssignmentService;
     private readonly IAuditWriter _auditWriter;
+    private readonly ICurrentUserService _currentUser;
 
     public UserManagementService(
         IUserManagementRepository userRepo,
@@ -28,7 +29,8 @@ public sealed class UserManagementService : IUserManagementService
         IStudentImportParser importParser,
         IPermissionCacheInvalidator cacheInvalidator,
         IMandatoryAssignmentService mandatoryAssignmentService,
-        IAuditWriter auditWriter)
+        IAuditWriter auditWriter,
+        ICurrentUserService currentUser)
     {
         _userRepo = userRepo;
         _authRepo = authRepo;
@@ -39,6 +41,7 @@ public sealed class UserManagementService : IUserManagementService
         _cacheInvalidator = cacheInvalidator;
         _mandatoryAssignmentService = mandatoryAssignmentService;
         _auditWriter = auditWriter;
+        _currentUser = currentUser;
     }
 
     public Task<PagedResult<UserListItemDto>> GetUsersAsync(UserQueryParams query, CancellationToken cancellationToken = default)
@@ -76,6 +79,14 @@ public sealed class UserManagementService : IUserManagementService
             throw new ConflictException($"MSSV '{studentCode}' đã tồn tại trong hệ thống.");
         }
 
+        if (!_currentUser.IsSchoolWideAdmin)
+        {
+            if (!request.FacultyId.HasValue || !_currentUser.CanManageFaculty(request.FacultyId.Value))
+            {
+                throw new ForbiddenException("Bạn không có quyền tạo tài khoản ngoài phạm vi Khoa phụ trách.");
+            }
+        }
+
         string? facultyCode = null;
         if (request.FacultyId.HasValue)
         {
@@ -102,16 +113,18 @@ public sealed class UserManagementService : IUserManagementService
             CreatedAt = DateTimeOffset.UtcNow
         };
 
-        var roleAssignments = (request.RoleAssignments ?? [])
-            .GroupBy(r => (r.RoleId, r.FacultyId))
-            .Select(g => g.First())
-            .ToList();
+        var roleAssignments = (request.RoleAssignments ?? []).ToList();
 
         var isStudent = false;
         var userRoles = new List<UserRole>();
 
         if (roleAssignments.Count > 0)
         {
+            if (!_currentUser.HasPermission("roles.manage"))
+            {
+                throw new ForbiddenException("Bạn cần quyền 'roles.manage' để gán vai trò khi tạo tài khoản.");
+            }
+
             var roleIds = roleAssignments.Select(r => r.RoleId).Distinct().ToList();
             var roles = await _userRepo.GetRolesByIdsAsync(roleIds, cancellationToken);
             if (roles.Count != roleIds.Count)
@@ -120,10 +133,12 @@ public sealed class UserManagementService : IUserManagementService
             }
 
             var roleMap = roles.ToDictionary(r => r.Id);
+            var normalizedAssignments = new HashSet<(Guid RoleId, Guid? FacultyId)>();
             foreach (var item in roleAssignments)
             {
                 var role = roleMap[item.RoleId];
-                if (string.Equals(role.ScopeType, "FACULTY", StringComparison.OrdinalIgnoreCase) && item.FacultyId is null)
+                var isFacultyScoped = string.Equals(role.ScopeType, "FACULTY", StringComparison.OrdinalIgnoreCase);
+                if (isFacultyScoped && item.FacultyId is null)
                 {
                     throw new BadRequestException($"Vai trò '{role.Name}' yêu cầu chọn phạm vi Khoa.");
                 }
@@ -131,12 +146,16 @@ public sealed class UserManagementService : IUserManagementService
                 {
                     isStudent = true;
                 }
-                userRoles.Add(new UserRole
+                var effectiveFacultyId = isFacultyScoped ? item.FacultyId : null;
+                if (normalizedAssignments.Add((role.Id, effectiveFacultyId)))
                 {
-                    UserId = user.Id,
-                    RoleId = role.Id,
-                    FacultyId = string.Equals(role.ScopeType, "FACULTY", StringComparison.OrdinalIgnoreCase) ? item.FacultyId : null
-                });
+                    userRoles.Add(new UserRole
+                    {
+                        UserId = user.Id,
+                        RoleId = role.Id,
+                        FacultyId = effectiveFacultyId
+                    });
+                }
             }
         }
         else if (studentCode is not null)
@@ -188,6 +207,8 @@ public sealed class UserManagementService : IUserManagementService
     {
         var user = await _userRepo.GetActiveUserByIdAsync(id, cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy tài khoản người dùng.");
+
+        await EnsureCanManageTargetUserAsync(user, request.FacultyId, cancellationToken);
 
         var email = NormalizeEmail(request.Email);
         var fullName = NormalizeRequired(request.FullName, "Họ và tên", 200);
@@ -241,6 +262,8 @@ public sealed class UserManagementService : IUserManagementService
         var user = await _userRepo.GetActiveUserByIdAsync(id, cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy tài khoản người dùng.");
 
+        await EnsureCanManageTargetUserAsync(user, null, cancellationToken);
+
         if (request.IsLocked)
         {
             if (id == actorId)
@@ -290,6 +313,8 @@ public sealed class UserManagementService : IUserManagementService
         var user = await _userRepo.GetActiveUserByIdAsync(id, cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy tài khoản người dùng.");
 
+        await EnsureCanManageTargetUserAsync(user, null, cancellationToken);
+
         var rawPassword = _passwordGenerator.GenerateByMode(request.PasswordMode, user.StudentCode, user.Faculty?.Code);
         user.PasswordHash = _passwordHasher.Hash(rawPassword);
         user.MustChangePassword = true;
@@ -314,6 +339,8 @@ public sealed class UserManagementService : IUserManagementService
     {
         var user = await _userRepo.GetActiveUserByIdAsync(id, cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy tài khoản người dùng.");
+
+        await EnsureCanManageTargetUserAsync(user, null, cancellationToken);
 
         if (id == actorId)
         {
@@ -358,6 +385,11 @@ public sealed class UserManagementService : IUserManagementService
         var classRoom = await _userRepo.GetClassWithRelationsByIdAsync(classId, cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy lớp học đã chọn.");
 
+        if (!_currentUser.IsSchoolWideAdmin && !_currentUser.CanManageFaculty(classRoom.FacultyId))
+        {
+            throw new ForbiddenException("Bạn không có quyền import sinh viên cho lớp ngoài phạm vi Khoa phụ trách.");
+        }
+
         var studentRole = await _userRepo.GetRoleByCodeAsync("STUDENT", cancellationToken)
             ?? throw new NotFoundException("Không tìm thấy vai trò hệ thống STUDENT.");
 
@@ -400,17 +432,20 @@ public sealed class UserManagementService : IUserManagementService
                 continue;
             }
 
-            if (!seenCodes.Add(row.StudentCode))
+            if (seenCodes.Contains(row.StudentCode))
             {
                 errors.Add(new ImportRowError(row.RowNumber, $"Trùng MSSV '{row.StudentCode}'."));
                 continue;
             }
 
-            if (!seenEmails.Add(row.Email))
+            if (seenEmails.Contains(row.Email))
             {
                 errors.Add(new ImportRowError(row.RowNumber, $"Trùng Email '{row.Email}'."));
                 continue;
             }
+
+            seenCodes.Add(row.StudentCode);
+            seenEmails.Add(row.Email);
 
             var rawPassword = _passwordGenerator.GenerateByMode(passwordMode, row.StudentCode, classRoom.Faculty.Code);
             var user = new User
@@ -484,11 +519,38 @@ public sealed class UserManagementService : IUserManagementService
         try
         {
             var addr = new MailAddress(email);
-            return string.Equals(addr.Address, email.Trim(), StringComparison.OrdinalIgnoreCase);
+            return string.Equals(addr.Address, email.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                   addr.Host.Contains('.');
         }
         catch
         {
             return false;
+        }
+    }
+
+    private async Task EnsureCanManageTargetUserAsync(
+        User targetUser,
+        Guid? newFacultyId,
+        CancellationToken cancellationToken)
+    {
+        if (_currentUser.IsSchoolWideAdmin)
+        {
+            return;
+        }
+
+        if (await _userRepo.UserHasRoleCodeAsync(targetUser.Id, "ADMIN", cancellationToken))
+        {
+            throw new ForbiddenException("Bạn không có quyền thao tác trên tài khoản Quản trị viên toàn trường.");
+        }
+
+        if (!targetUser.FacultyId.HasValue || !_currentUser.CanManageFaculty(targetUser.FacultyId.Value))
+        {
+            throw new ForbiddenException("Bạn không có quyền quản lý tài khoản ngoài phạm vi Khoa phụ trách.");
+        }
+
+        if (newFacultyId.HasValue && !_currentUser.CanManageFaculty(newFacultyId.Value))
+        {
+            throw new ForbiddenException("Bạn không có quyền chuyển tài khoản sang Khoa ngoài phạm vi phụ trách.");
         }
     }
 

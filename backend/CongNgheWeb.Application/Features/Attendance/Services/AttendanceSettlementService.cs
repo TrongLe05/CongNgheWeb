@@ -40,6 +40,15 @@ public sealed class AttendanceSettlementService
         // Case A: Organizer forgot to open any attendance session -> create AUTO_FALLBACK pending approval
         if (activity.AttendanceSessions.Count == 0)
         {
+            var registeredList = activity.Registrations
+                .Where(r => string.Equals(r.Status, "REGISTERED", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (registeredList.Count == 0)
+            {
+                return;
+            }
+
             var fallbackSession = new AttendanceSession
             {
                 ActivityId = activity.Id,
@@ -49,10 +58,6 @@ public sealed class AttendanceSettlementService
             };
 
             await _repository.AddSessionAsync(fallbackSession, cancellationToken);
-
-            var registeredList = activity.Registrations
-                .Where(r => string.Equals(r.Status, "REGISTERED", StringComparison.OrdinalIgnoreCase))
-                .ToList();
 
             foreach (var reg in registeredList)
             {
@@ -86,6 +91,15 @@ public sealed class AttendanceSettlementService
             s.RequiresOrganizerApproval);
 
         if (hasUnapprovedFallbackOnly)
+        {
+            return;
+        }
+
+        // Wait until all active timed attendance sessions have expired or been closed
+        // so GPS cluster re-evaluation runs before credits are finalized.
+        var hasActiveUnexpiredSession = activity.AttendanceSessions.Any(s =>
+            !s.ClosedAt.HasValue && s.ExpiresAt.HasValue && s.ExpiresAt.Value > now);
+        if (hasActiveUnexpiredSession)
         {
             return;
         }

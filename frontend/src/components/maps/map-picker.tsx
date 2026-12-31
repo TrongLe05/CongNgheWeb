@@ -1,8 +1,10 @@
 "use client"
 
 import * as React from "react"
-import { MapPin, Navigation, AlertTriangle } from "lucide-react"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import type * as LeafletNS from "leaflet"
+import "leaflet/dist/leaflet.css"
+import { Crosshair, MapPin, Navigation, School } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
@@ -15,70 +17,8 @@ export interface MapPickerProps {
   onChange?: (next: { latitude: number; longitude: number; radiusMeters: number }) => void
 }
 
-interface GoogleMapsNamespace {
-  maps?: {
-    Map: new (el: HTMLElement, opts: Record<string, unknown>) => GoogleMapInstance
-    Marker: new (opts: Record<string, unknown>) => GoogleMarkerInstance
-    Circle: new (opts: Record<string, unknown>) => GoogleCircleInstance
-  }
-}
-
-interface GoogleMapInstance {
-  setCenter: (pos: { lat: number; lng: number }) => void
-  addListener: (event: string, handler: (e: { latLng?: { lat: () => number; lng: () => number } }) => void) => {
-    remove: () => void
-  }
-}
-
-interface GoogleMarkerInstance {
-  setPosition: (pos: { lat: number; lng: number }) => void
-  setMap: (map: GoogleMapInstance | null) => void
-}
-
-interface GoogleCircleInstance {
-  setCenter: (pos: { lat: number; lng: number }) => void
-  setRadius: (radius: number) => void
-  setMap: (map: GoogleMapInstance | null) => void
-}
-
-const CLEAN_MAP_STYLES = [
-  {
-    featureType: "poi",
-    stylers: [{ visibility: "off" }],
-  },
-  {
-    featureType: "poi.business",
-    stylers: [{ visibility: "off" }],
-  },
-  {
-    featureType: "transit.station",
-    stylers: [{ visibility: "off" }],
-  },
-]
-
-let googleMapsScriptPromise: Promise<void> | null = null
-
-function loadGoogleMapsScript(apiKey: string): Promise<void> {
-  if (typeof window === "undefined") return Promise.resolve()
-  const win = window as unknown as { google?: GoogleMapsNamespace }
-  if (win.google?.maps?.Map) return Promise.resolve()
-  if (googleMapsScriptPromise) return googleMapsScriptPromise
-
-  googleMapsScriptPromise = new Promise<void>((resolve, reject) => {
-    const script = document.createElement("script")
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&v=weekly`
-    script.async = true
-    script.defer = true
-    script.onload = () => resolve()
-    script.onerror = () => {
-      googleMapsScriptPromise = null
-      reject(new Error("Không thể tải Google Maps JavaScript API."))
-    }
-    document.head.appendChild(script)
-  })
-
-  return googleMapsScriptPromise
-}
+const DTHU_COORDS = { latitude: 10.456789, longitude: 105.634567 }
+const RADIUS_PRESETS = [50, 100, 200, 500] as const
 
 export function MapPicker({
   latitude,
@@ -88,16 +28,15 @@ export function MapPicker({
   heightClassName = "h-72",
   onChange,
 }: MapPickerProps) {
-  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() || ""
   const containerRef = React.useRef<HTMLDivElement | null>(null)
-  const mapRef = React.useRef<GoogleMapInstance | null>(null)
-  const markerRef = React.useRef<GoogleMarkerInstance | null>(null)
-  const circleRef = React.useRef<GoogleCircleInstance | null>(null)
+  const mapRef = React.useRef<LeafletNS.Map | null>(null)
+  const markerRef = React.useRef<LeafletNS.Marker | null>(null)
+  const circleRef = React.useRef<LeafletNS.Circle | null>(null)
   const onChangeRef = React.useRef(onChange)
   const radiusRef = React.useRef(radiusMeters)
 
-  const [mapError, setMapError] = React.useState<string | null>(null)
-  const [mapReady, setMapReady] = React.useState(false)
+  const [locating, setLocating] = React.useState(false)
+  const [locateError, setLocateError] = React.useState<string | null>(null)
 
   React.useEffect(() => {
     onChangeRef.current = onChange
@@ -108,101 +47,108 @@ export function MapPicker({
   }, [radiusMeters])
 
   React.useEffect(() => {
-    if (!apiKey) {
-      return
-    }
-
     let cancelled = false
-    let clickListener: { remove: () => void } | null = null
+    let resizeTimer: number | undefined
 
-    loadGoogleMapsScript(apiKey)
-      .then(() => {
-        if (cancelled || !containerRef.current) return
-        const win = window as unknown as { google?: GoogleMapsNamespace }
-        const maps = win.google?.maps
-        if (!maps) {
-          setMapError("Google Maps API không khả dụng.")
-          return
-        }
+    async function initLeaflet() {
+      if (!containerRef.current) return
+      const L = await import("leaflet")
+      if (cancelled || !containerRef.current) return
 
-        const center = { lat: latitude, lng: longitude }
-        const map = new maps.Map(containerRef.current, {
-          center,
-          zoom: 17,
-          styles: CLEAN_MAP_STYLES,
-          clickableIcons: false,
-          streetViewControl: false,
-          mapTypeControl: false,
-          fullscreenControl: true,
-        })
+      const center: [number, number] = [latitude, longitude]
+      const map = L.map(containerRef.current, {
+        center,
+        zoom: 17,
+        zoomControl: true,
+        scrollWheelZoom: true,
+      })
 
-        const marker = new maps.Marker({
-          position: center,
-          map,
-          title: "Địa điểm hoạt động CTXH",
-        })
+      // Google Maps street tiles — crisp, familiar view without requiring an API key
+      L.tileLayer("https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}", {
+        maxZoom: 20,
+        attribution: "&copy; Google Maps",
+      }).addTo(map)
 
-        const circle = new maps.Circle({
-          map,
-          center,
-          radius: Math.max(10, radiusMeters),
-          fillColor: "#1d4ed8",
-          fillOpacity: 0.16,
-          strokeColor: "#1d4ed8",
-          strokeOpacity: 0.85,
-          strokeWeight: 2,
-          clickable: false,
-        })
+      const pinIcon = L.divIcon({
+        className: "ctxh-map-pin",
+        html: `<div style="width:28px;height:28px;border-radius:9999px;background:#00568c;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(16,28,44,0.35);display:flex;align-items:center;justify-content:center;"><div style="width:8px;height:8px;border-radius:9999px;background:#fcdc05;"></div></div>`,
+        iconSize: [28, 28],
+        iconAnchor: [14, 14],
+      })
 
-        if (!readOnly) {
-          clickListener = map.addListener("click", (event) => {
-            if (!event.latLng) return
-            const nextLat = Number(event.latLng.lat().toFixed(6))
-            const nextLng = Number(event.latLng.lng().toFixed(6))
-            marker.setPosition({ lat: nextLat, lng: nextLng })
-            circle.setCenter({ lat: nextLat, lng: nextLng })
-            onChangeRef.current?.({
-              latitude: nextLat,
-              longitude: nextLng,
-              radiusMeters: radiusRef.current,
-            })
+      const marker = L.marker(center, {
+        icon: pinIcon,
+        draggable: !readOnly,
+        title: "Địa điểm hoạt động CTXH",
+      }).addTo(map)
+
+      const circle = L.circle(center, {
+        radius: Math.max(10, radiusMeters),
+        color: "#00568c",
+        fillColor: "#00568c",
+        fillOpacity: 0.16,
+        weight: 2,
+      }).addTo(map)
+
+      if (!readOnly) {
+        const emitPosition = (lat: number, lng: number) => {
+          const nextLat = Number(lat.toFixed(6))
+          const nextLng = Number(lng.toFixed(6))
+          marker.setLatLng([nextLat, nextLng])
+          circle.setLatLng([nextLat, nextLng])
+          onChangeRef.current?.({
+            latitude: nextLat,
+            longitude: nextLng,
+            radiusMeters: radiusRef.current,
           })
         }
 
-        mapRef.current = map
-        markerRef.current = marker
-        circleRef.current = circle
-        setMapError(null)
-        setMapReady(true)
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setMapError(err instanceof Error ? err.message : "Không thể tải bản đồ Google Maps.")
-          setMapReady(false)
-        }
-      })
+        map.on("click", (event: LeafletNS.LeafletMouseEvent) => {
+          emitPosition(event.latlng.lat, event.latlng.lng)
+        })
+
+        marker.on("dragend", () => {
+          const pos = marker.getLatLng()
+          emitPosition(pos.lat, pos.lng)
+        })
+      }
+
+      mapRef.current = map
+      markerRef.current = marker
+      circleRef.current = circle
+
+      // Ensure tiles render properly when mounted inside a modal/drawer
+      resizeTimer = window.setTimeout(() => {
+        if (!cancelled) map.invalidateSize()
+      }, 150)
+    }
+
+    void initLeaflet()
 
     return () => {
       cancelled = true
-      clickListener?.remove()
-      markerRef.current?.setMap(null)
-      circleRef.current?.setMap(null)
+      if (resizeTimer !== undefined) window.clearTimeout(resizeTimer)
+      mapRef.current?.remove()
       mapRef.current = null
       markerRef.current = null
       circleRef.current = null
     }
-    // Initialize once per key/readOnly mode; coordinate & radius updates sync in separate effect below
+    // Initialize map once per readOnly mode; coordinate & radius updates sync in effect below
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apiKey, readOnly])
+  }, [readOnly])
 
   React.useEffect(() => {
-    if (!mapReady || !mapRef.current || !markerRef.current || !circleRef.current) return
-    const pos = { lat: latitude, lng: longitude }
-    markerRef.current.setPosition(pos)
-    circleRef.current.setCenter(pos)
-    circleRef.current.setRadius(Math.max(10, radiusMeters))
-    mapRef.current.setCenter(pos)
-  }, [latitude, longitude, radiusMeters, mapReady])
+    const map = mapRef.current
+    const marker = markerRef.current
+    const circle = circleRef.current
+    if (!map || !marker || !circle) return
+
+    const pos: [number, number] = [latitude, longitude]
+    marker.setLatLng(pos)
+    circle.setLatLng(pos)
+    circle.setRadius(Math.max(10, radiusMeters))
+    map.panTo(pos, { animate: true, duration: 0.25 })
+  }, [latitude, longitude, radiusMeters])
 
   const handleManualChange = (field: "latitude" | "longitude" | "radiusMeters", raw: string) => {
     if (readOnly || !onChange) return
@@ -211,26 +157,78 @@ export function MapPicker({
     onChange({
       latitude: field === "latitude" ? parsed : latitude,
       longitude: field === "longitude" ? parsed : longitude,
-      radiusMeters: field === "radiusMeters" ? Math.max(1, Math.round(parsed)) : radiusMeters,
+      radiusMeters: field === "radiusMeters" ? Math.max(10, Math.round(parsed)) : radiusMeters,
     })
+  }
+
+  const handleLocateMe = () => {
+    if (readOnly || !onChange || typeof navigator === "undefined" || !navigator.geolocation) {
+      setLocateError("Trình duyệt không hỗ trợ lấy vị trí GPS.")
+      return
+    }
+    setLocating(true)
+    setLocateError(null)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocating(false)
+        onChange({
+          latitude: Number(pos.coords.latitude.toFixed(6)),
+          longitude: Number(pos.coords.longitude.toFixed(6)),
+          radiusMeters,
+        })
+      },
+      () => {
+        setLocating(false)
+        setLocateError("Không thể lấy vị trí hiện tại. Vui lòng nhấp trực tiếp lên bản đồ.")
+      },
+      { enableHighAccuracy: true, timeout: 8000 },
+    )
   }
 
   return (
     <div className="space-y-3">
-      {!apiKey || mapError ? (
-        <div className="rounded-lg border border-border bg-muted/40 p-4 space-y-3">
-          <Alert>
-            <AlertTriangle className="size-4" />
-            <AlertTitle>
-              {mapError ? "Không thể tải Google Maps" : "Chưa cấu hình NEXT_PUBLIC_GOOGLE_MAPS_API_KEY"}
-            </AlertTitle>
-            <AlertDescription>
-              {mapError
-                ? `${mapError} Bạn vẫn có thể xem/nhập tọa độ GPS và bán kính điểm danh thủ công bên dưới.`
-                : "Chế độ nhập tọa độ thủ công đang được bật để đảm bảo không gián đoạn thao tác. Khi thêm khóa Google Maps API, bản đồ lọc sạch POI sẽ hiển thị tự động."}
-            </AlertDescription>
-          </Alert>
-          <div className="flex flex-wrap items-center gap-4 text-small text-muted-foreground">
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
+        {!readOnly && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary px-3 py-2">
+            <span className="text-caption font-medium text-muted-foreground">
+              Nhấp lên bản đồ hoặc kéo ghim để chọn vị trí (vòng tròn xanh hiển thị bán kính điểm danh).
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={locating}
+                onClick={handleLocateMe}
+                className="h-7 px-2 text-caption"
+              >
+                <Crosshair className="size-3.5" />
+                {locating ? "Đang định vị..." : "Vị trí hiện tại"}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  onChange?.({
+                    latitude: DTHU_COORDS.latitude,
+                    longitude: DTHU_COORDS.longitude,
+                    radiusMeters,
+                  })
+                }
+                className="h-7 px-2 text-caption"
+              >
+                <School className="size-3.5" />
+                ĐH Đồng Tháp
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <div ref={containerRef} className={`relative z-0 w-full bg-muted ${heightClassName}`} />
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/30 px-3.5 py-2 text-small text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-4">
             <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
               <MapPin className="size-4 text-primary" />
               Tọa độ: {latitude.toFixed(6)}, {longitude.toFixed(6)}
@@ -240,20 +238,52 @@ export function MapPicker({
               Bán kính điểm danh: {radiusMeters} m
             </span>
           </div>
+          <a
+            href={`https://www.google.com/maps?q=${encodeURIComponent(`${latitude},${longitude}`)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-caption font-medium text-primary hover:underline"
+          >
+            Mở trên Google Maps
+          </a>
         </div>
-      ) : (
-        <div className="relative overflow-hidden rounded-lg border border-border bg-muted">
-          <div ref={containerRef} className={`w-full ${heightClassName}`} />
-          {!readOnly && (
-            <p className="border-t border-border bg-card px-3 py-1.5 text-caption text-muted-foreground">
-              Nhấp lên bản đồ để chọn tọa độ địa điểm (đã ẩn biểu tượng POI không cần thiết).
-            </p>
-          )}
-        </div>
+      </div>
+
+      {locateError && (
+        <p className="text-caption text-destructive">{locateError}</p>
       )}
 
       {!readOnly && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="map-radius">Bán kính điểm danh (m)</Label>
+            <Input
+              id="map-radius"
+              type="number"
+              min={10}
+              max={5000}
+              step={10}
+              value={radiusMeters}
+              onChange={(e) => handleManualChange("radiusMeters", e.target.value)}
+            />
+            <div className="flex flex-wrap gap-1 pt-0.5">
+              {RADIUS_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => onChange?.({ latitude, longitude, radiusMeters: preset })}
+                  className={`rounded border px-2 py-0.5 text-micro font-medium transition-colors ${
+                    radiusMeters === preset
+                      ? "border-primary bg-accent text-primary"
+                      : "border-border bg-card text-muted-foreground hover:border-border-strong hover:text-foreground"
+                  }`}
+                >
+                  {preset}m
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="space-y-1.5">
             <Label htmlFor="map-lat">Vĩ độ (Latitude)</Label>
             <Input
@@ -266,6 +296,7 @@ export function MapPicker({
               onChange={(e) => handleManualChange("latitude", e.target.value)}
             />
           </div>
+
           <div className="space-y-1.5">
             <Label htmlFor="map-lng">Kinh độ (Longitude)</Label>
             <Input
@@ -276,18 +307,6 @@ export function MapPicker({
               max={180}
               value={longitude}
               onChange={(e) => handleManualChange("longitude", e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="map-radius">Bán kính điểm danh (m)</Label>
-            <Input
-              id="map-radius"
-              type="number"
-              min={10}
-              max={5000}
-              step={10}
-              value={radiusMeters}
-              onChange={(e) => handleManualChange("radiusMeters", e.target.value)}
             />
           </div>
         </div>

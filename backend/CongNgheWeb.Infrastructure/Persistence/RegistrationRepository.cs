@@ -365,7 +365,7 @@ public sealed class RegistrationRepository : IRegistrationRepository
         public string? CancelReason { get; init; }
         public string? CancelEvidenceUrlsJson { get; init; }
         public string? CancelReviewerNote { get; init; }
-        public DateTimeOffset RegisteredAt { get; init; }
+        public DateTime RegisteredAt { get; init; }
     }
 
     private static RegistrationListItemDto MapRow(RegistrationRow row)
@@ -397,6 +397,6 @@ public sealed class RegistrationRepository : IRegistrationRepository
             row.CancelReason,
             urls,
             row.CancelReviewerNote,
-            row.RegisteredAt);
+            new DateTimeOffset(DateTime.SpecifyKind(row.RegisteredAt, DateTimeKind.Utc)));
     }
 }

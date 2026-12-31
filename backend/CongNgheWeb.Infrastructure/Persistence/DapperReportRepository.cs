@@ -1,3 +1,4 @@
+using System.Data;
 using System.Text;
 using CongNgheWeb.Application.Common.Interfaces;
 using CongNgheWeb.Application.Features.Reports.DTOs;
@@ -50,12 +51,20 @@ public sealed class DapperReportRepository : IReportRepository
                   WHERE ar_ext.user_id = u.id AND a_ext.created_by = @CreatedByOnly
               )");
         }
-        else if (!scope.IsSchoolWide && scope.AllowedFacultyIds.Count > 0)
+        else if (!scope.IsSchoolWide)
         {
-            var facultyArray = scope.AllowedFacultyIds.ToArray();
-            parameters.Add("AllowedFacultyIds", facultyArray);
-            activityWhere.Append(" AND a.faculty_id = ANY(@AllowedFacultyIds)");
-            studentWhere.Append(" AND u.faculty_id = ANY(@AllowedFacultyIds)");
+            if (scope.AllowedFacultyIds.Count > 0)
+            {
+                var facultyArray = scope.AllowedFacultyIds.ToArray();
+                parameters.Add("AllowedFacultyIds", facultyArray);
+                activityWhere.Append(" AND a.faculty_id = ANY(@AllowedFacultyIds)");
+                studentWhere.Append(" AND u.faculty_id = ANY(@AllowedFacultyIds)");
+            }
+            else
+            {
+                activityWhere.Append(" AND 1 = 0");
+                studentWhere.Append(" AND 1 = 0");
+            }
         }
 
         var studentStatsSql = $@"
@@ -192,7 +201,12 @@ public sealed class DapperReportRepository : IReportRepository
     {
         var parameters = new DynamicParameters();
         parameters.Add("TargetDays", TargetSocialWorkDays);
-        parameters.Add("SemesterId", query.SemesterId);
+        var semesterFilterSql = string.Empty;
+        if (query.SemesterId.HasValue)
+        {
+            parameters.Add("SemesterId", query.SemesterId.Value, DbType.Guid);
+            semesterFilterSql = " AND act.semester_id = @SemesterId";
+        }
 
         var innerWhere = new StringBuilder(@"
             WHERE u.is_deleted = FALSE
@@ -212,10 +226,17 @@ public sealed class DapperReportRepository : IReportRepository
                   WHERE ar_ext.user_id = u.id AND a_ext.created_by = @CreatedByOnly
               )");
         }
-        else if (!scope.IsSchoolWide && scope.AllowedFacultyIds.Count > 0)
+        else if (!scope.IsSchoolWide)
         {
-            parameters.Add("AllowedFacultyIds", scope.AllowedFacultyIds.ToArray());
-            innerWhere.Append(" AND u.faculty_id = ANY(@AllowedFacultyIds)");
+            if (scope.AllowedFacultyIds.Count > 0)
+            {
+                parameters.Add("AllowedFacultyIds", scope.AllowedFacultyIds.ToArray());
+                innerWhere.Append(" AND u.faculty_id = ANY(@AllowedFacultyIds)");
+            }
+            else
+            {
+                innerWhere.Append(" AND 1 = 0");
+            }
         }
 
         if (query.ClassId.HasValue)
@@ -241,7 +262,7 @@ public sealed class DapperReportRepository : IReportRepository
                     COALESCE(SUM(CASE
                         WHEN l.entry_type IN ('ACTIVITY_COMPLETED', 'APPEAL_APPROVED')
                              AND l.is_revoked = FALSE
-                             AND (@SemesterId IS NULL OR act.semester_id = @SemesterId)
+                             {semesterFilterSql}
                         THEN l.days_awarded ELSE 0 END), 0)::numeric(6,1) AS semester_days,
                     COALESCE(SUM(CASE
                         WHEN l.entry_type IN ('ACTIVITY_COMPLETED', 'APPEAL_APPROVED')

@@ -20,6 +20,7 @@ public sealed class UserImportTests
     private readonly Mock<IPermissionCacheInvalidator> _cacheInvalidator = new();
     private readonly Mock<IMandatoryAssignmentService> _mandatoryService = new();
     private readonly Mock<IAuditWriter> _auditWriter = new();
+    private readonly Mock<ICurrentUserService> _currentUser = new();
     private readonly Mock<IAppTransaction> _tx = new();
     private readonly UserManagementService _sut;
 
@@ -30,6 +31,8 @@ public sealed class UserImportTests
         _uow.Setup(x => x.BeginTransactionAsync(It.IsAny<CancellationToken>())).ReturnsAsync(_tx.Object);
         _uow.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         _hasher.Setup(x => x.Hash(It.IsAny<string>())).Returns<string>(p => $"hashed:{p}");
+        _currentUser.Setup(x => x.IsSchoolWideAdmin).Returns(true);
+        _currentUser.Setup(x => x.HasPermission(It.IsAny<string>())).Returns(true);
 
         _sut = new UserManagementService(
             _userRepo.Object,
@@ -40,7 +43,8 @@ public sealed class UserImportTests
             _parser.Object,
             _cacheInvalidator.Object,
             _mandatoryService.Object,
-            _auditWriter.Object);
+            _auditWriter.Object,
+            _currentUser.Object);
     }
 
     [Fact]

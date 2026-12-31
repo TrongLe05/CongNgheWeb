@@ -5,6 +5,8 @@ import * as React from "react"
 
 export type UiSize = "sm" | "default" | "lg"
 
+const VI_WEEKDAYS = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"] as const
+
 export const viLabels = {
   close: "Đóng",
   cancel: "Hủy",
@@ -16,6 +18,24 @@ export const viLabels = {
   sidebarTitle: "Menu chức năng",
   sidebarDescription: "Điều hướng chính của ứng dụng.",
   toggleSidebar: "Đóng/mở thanh menu",
+  pickDate: "Chọn ngày",
+  pickDateRange: "Chọn khoảng ngày",
+  pickTime: "Chọn giờ",
+  hour: "Giờ",
+  minute: "Phút",
+  today: "Hôm nay",
+  calendarMonth: (month: number) => `Tháng ${month}`,
+  calendarWeekday: (day: number) => VI_WEEKDAYS[day] ?? "",
+  uploadTitle: "Kéo thả tệp vào đây hoặc bấm để chọn",
+  uploadFormats: (formats: string) => `Định dạng: ${formats}`,
+  uploadMaxSize: (max: string) => `Tối đa ${max}`,
+  uploadMaxFiles: (count: number) => `Tối đa ${count} tệp`,
+  uploadBadType: (name: string) => `Tệp "${name}" không đúng định dạng cho phép.`,
+  uploadTooLarge: (name: string, max: string) => `Tệp "${name}" vượt quá giới hạn ${max}.`,
+  uploadTooMany: (name: string, max: number) => `Không thể thêm "${name}" (tối đa ${max} tệp).`,
+  uploadList: "Danh sách tệp đính kèm",
+  uploadProgress: (name: string) => `Tiến độ tải lên ${name}`,
+  removeItem: (name: string) => `Xóa ${name}`,
 }
 
 export type UiLabels = typeof viLabels

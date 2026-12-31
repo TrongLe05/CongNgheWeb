@@ -148,21 +148,40 @@ export const registrationService = {
     const headers: Record<string, string> = {}
     if (token) headers.Authorization = `Bearer ${token}`
 
-    const res = await fetch(`${API_BASE_URL}/activities/${activityId}/registrations/export`, {
-      method: "GET",
-      headers,
-    })
-    if (!res.ok) {
-      throw new Error(`Xuất Excel thất bại (HTTP ${res.status}).`)
+    const controller = new AbortController()
+    const timeoutId = window.setTimeout(() => controller.abort(), 30_000)
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/activities/${activityId}/registrations/export`, {
+        method: "GET",
+        headers,
+        signal: controller.signal,
+      })
+      if (res.status === 204) {
+        throw new Error("Không có dữ liệu đăng ký để xuất Excel.")
+      }
+      if (!res.ok) {
+        throw new Error(`Xuất Excel thất bại (HTTP ${res.status}).`)
+      }
+      const blob = await res.blob()
+      if (blob.size === 0) {
+        throw new Error("Tệp Excel xuất ra trống, vui lòng thử lại.")
+      }
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement("a")
+      link.href = url
+      link.download = `danh-sach-dang-ky-${activityId}.xlsx`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        throw new Error("Yêu cầu xuất Excel quá thời gian chờ. Vui lòng thử lại.")
+      }
+      throw err
+    } finally {
+      window.clearTimeout(timeoutId)
     }
-    const blob = await res.blob()
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement("a")
-    link.href = url
-    link.download = `danh-sach-dang-ky-${activityId}.xlsx`
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    URL.revokeObjectURL(url)
   },
 }

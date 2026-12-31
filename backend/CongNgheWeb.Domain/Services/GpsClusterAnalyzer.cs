@@ -45,25 +45,33 @@ public static class GpsClusterAnalyzer
             return [];
         }
 
+        var samplesWithVenueDist = samples
+            .Select(s => (
+                Sample: s,
+                DistanceToVenue: Math.Round(CalculateDistanceMeters(s.Latitude, s.Longitude, venueLat, venueLng), 2)))
+            .ToList();
+
+        // Only compute cluster median from in-venue samples so out-of-venue spoofers cannot poison the centroid
+        var inVenueSamples = samplesWithVenueDist
+            .Where(x => x.DistanceToVenue <= radiusMeters)
+            .Select(x => x.Sample)
+            .ToList();
+
         double? medianLat = null;
         double? medianLng = null;
 
-        if (samples.Count >= MinimumClusterSamples)
+        if (inVenueSamples.Count >= MinimumClusterSamples)
         {
-            var sortedLats = samples.Select(s => s.Latitude).OrderBy(x => x).ToArray();
-            var sortedLngs = samples.Select(s => s.Longitude).OrderBy(x => x).ToArray();
+            var sortedLats = inVenueSamples.Select(s => s.Latitude).OrderBy(x => x).ToArray();
+            var sortedLngs = inVenueSamples.Select(s => s.Longitude).OrderBy(x => x).ToArray();
             medianLat = ComputeMedian(sortedLats);
             medianLng = ComputeMedian(sortedLngs);
         }
 
         var results = new List<GpsAnalysisResult>(samples.Count);
 
-        foreach (var sample in samples)
+        foreach (var (sample, distanceToVenue) in samplesWithVenueDist)
         {
-            var distanceToVenue = Math.Round(
-                CalculateDistanceMeters(sample.Latitude, sample.Longitude, venueLat, venueLng),
-                2);
-
             double? distanceToCluster = null;
             if (medianLat.HasValue && medianLng.HasValue)
             {

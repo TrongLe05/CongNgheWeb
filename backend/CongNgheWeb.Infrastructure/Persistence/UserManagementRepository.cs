@@ -140,7 +140,7 @@ public sealed class UserManagementRepository : IUserManagementRepository
             u.CohortCode,
             u.IsLocked,
             u.MustChangePassword,
-            u.CreatedAt,
+            new DateTimeOffset(DateTime.SpecifyKind(u.CreatedAt, DateTimeKind.Utc)),
             rolesByUser.TryGetValue(u.Id, out var rlist) ? rlist : [])).ToList();
 
         return new PagedResult<UserListItemDto>(items, query.Page, query.PageSize, totalCount);
@@ -313,7 +313,9 @@ public sealed class UserManagementRepository : IUserManagementRepository
             new CommandDefinition("""
                 SELECT COALESCE(SUM(days_awarded), 0.0)::numeric(10,1)
                 FROM social_work_ledger
-                WHERE user_id = @UserId AND is_revoked = false;
+                WHERE user_id = @UserId
+                  AND is_revoked = false
+                  AND entry_type IN ('ACTIVITY_COMPLETED', 'APPEAL_APPROVED');
                 """,
                 new { UserId = userId },
                 cancellationToken: cancellationToken));
@@ -327,7 +329,7 @@ public sealed class UserManagementRepository : IUserManagementRepository
                 new { UserId = userId },
                 cancellationToken: cancellationToken));
 
-        var items = (await conn.QueryAsync<SocialWorkHistoryRawRow>(
+        var rows = await conn.QueryAsync<SocialWorkHistoryDbRow>(
             new CommandDefinition("""
                 SELECT
                     ar.activity_id AS ActivityId,
@@ -340,6 +342,7 @@ public sealed class UserManagementRepository : IUserManagementRepository
                         WHERE swl.user_id = ar.user_id
                           AND swl.activity_id = ar.activity_id
                           AND swl.is_revoked = false
+                          AND swl.entry_type IN ('ACTIVITY_COMPLETED', 'APPEAL_APPROVED')
                     ), 0.0)::numeric(10,1) AS DaysAwarded
                 FROM activity_registrations ar
                 INNER JOIN activities a ON a.id = ar.activity_id
@@ -348,9 +351,25 @@ public sealed class UserManagementRepository : IUserManagementRepository
                 OFFSET @Offset LIMIT @PageSize;
                 """,
                 new { UserId = userId, Offset = (page - 1) * pageSize, PageSize = pageSize },
-                cancellationToken: cancellationToken))).ToList();
+                cancellationToken: cancellationToken));
+
+        var items = rows.Select(r => new SocialWorkHistoryRawRow(
+            r.ActivityId,
+            r.Title,
+            new DateTimeOffset(DateTime.SpecifyKind(r.StartTime, DateTimeKind.Utc)),
+            r.RegistrationStatus,
+            r.DaysAwarded)).ToList();
 
         return (totalDays, totalCount, items);
+    }
+
+    private sealed class SocialWorkHistoryDbRow
+    {
+        public Guid ActivityId { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public DateTime StartTime { get; set; }
+        public string RegistrationStatus { get; set; } = string.Empty;
+        public decimal DaysAwarded { get; set; }
     }
 
     private sealed class UserListRow
@@ -369,7 +388,7 @@ public sealed class UserManagementRepository : IUserManagementRepository
         public string? CohortCode { get; init; }
         public bool IsLocked { get; init; }
         public bool MustChangePassword { get; init; }
-        public DateTimeOffset CreatedAt { get; init; }
+        public DateTime CreatedAt { get; init; }
     }
 
     private sealed class UserRoleLookupRow

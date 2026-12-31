@@ -56,7 +56,8 @@ public sealed partial class ProfileService : IProfileService
             }
             else
             {
-                if (!PhoneRegex().IsMatch(trimmedPhone))
+                var digitCount = trimmedPhone.Count(char.IsDigit);
+                if (!PhoneRegex().IsMatch(trimmedPhone) || digitCount is < 8 or > 15)
                 {
                     throw new BadRequestException("Số điện thoại không đúng định dạng (8-15 chữ số).");
                 }

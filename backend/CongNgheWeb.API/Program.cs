@@ -51,12 +51,16 @@ try
     builder.Services.Configure<ForwardedHeadersOptions>(options =>
     {
         options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.ForwardLimit = 1;
         options.KnownIPNetworks.Clear();
         options.KnownProxies.Clear();
     });
 
-    var allowedOrigins = (builder.Configuration["Cors:AllowedOrigins"]
-        ?? "http://localhost:3000,http://127.0.0.1:3000,https://trongle05.app,https://www.trongle05.app")
+    var defaultOrigins = builder.Environment.IsDevelopment()
+        ? "http://localhost:3000,http://127.0.0.1:3000,https://trongle05.app,https://www.trongle05.app"
+        : "https://trongle05.app,https://www.trongle05.app";
+
+    var allowedOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? defaultOrigins)
         .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     builder.Services.AddCors(options =>
@@ -72,7 +76,6 @@ try
 
     builder.Services.AddInfrastructure(builder.Configuration);
     builder.Services.AddSingleton<IRealtimePublisher, SignalRRealtimePublisher>();
-    builder.Services.AddHostedService<CongNgheWeb.Infrastructure.BackgroundJobs.ActivityLifecycleWorker>();
 
     // JWT Bearer Authentication
     var jwtSection = builder.Configuration.GetSection(JwtOptions.SectionName);
@@ -193,7 +196,7 @@ try
             (path.Equals("/api/v1/auth/login", StringComparison.OrdinalIgnoreCase) ||
              path.Equals("/api/v1/auth/forgot-password/otp", StringComparison.OrdinalIgnoreCase) ||
              path.Equals("/api/v1/auth/reset-password", StringComparison.OrdinalIgnoreCase)) &&
-            context.Request.ContentLength is > 0 and <= 4096)
+            (context.Request.ContentLength is null || context.Request.ContentLength is > 0 and <= 4096))
         {
             context.Request.EnableBuffering();
             try
@@ -201,13 +204,19 @@ try
                 using var doc = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted);
                 if (doc.RootElement.ValueKind == JsonValueKind.Object)
                 {
-                    if (doc.RootElement.TryGetProperty("identifier", out var idProp) && idProp.ValueKind == JsonValueKind.String)
+                    foreach (var prop in doc.RootElement.EnumerateObject())
                     {
-                        context.Items["RateLimitIdentifier"] = idProp.GetString()?.Trim().ToLowerInvariant();
-                    }
-                    else if (doc.RootElement.TryGetProperty("email", out var emailProp) && emailProp.ValueKind == JsonValueKind.String)
-                    {
-                        context.Items["RateLimitIdentifier"] = emailProp.GetString()?.Trim().ToLowerInvariant();
+                        if (prop.Value.ValueKind == JsonValueKind.String &&
+                            (prop.Name.Equals("identifier", StringComparison.OrdinalIgnoreCase) ||
+                             prop.Name.Equals("email", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            var val = prop.Value.GetString()?.Trim().ToLowerInvariant();
+                            if (!string.IsNullOrWhiteSpace(val))
+                            {
+                                context.Items["RateLimitIdentifier"] = val;
+                                break;
+                            }
+                        }
                     }
                 }
             }

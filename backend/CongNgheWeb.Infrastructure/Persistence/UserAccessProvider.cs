@@ -46,9 +46,10 @@ public sealed class UserAccessProvider : IUserAccessProvider
             {
                 facultyScopes.Add(ur.FacultyId.Value);
             }
-            else if (string.Equals(ur.Role.Code, "ORGANIZER", StringComparison.OrdinalIgnoreCase))
+            else if (string.Equals(ur.Role.ScopeType, "SCHOOL", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(ur.Role.Code, "ORGANIZER", StringComparison.OrdinalIgnoreCase))
             {
-                // School-wide ORGANIZER (FacultyId == null) can manage across faculties
+                // School-wide role (ScopeType == SCHOOL or school-wide ORGANIZER with FacultyId == null)
                 isSchoolWideAdmin = true;
             }
 

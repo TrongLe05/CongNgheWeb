@@ -13,17 +13,22 @@ import {
   Users,
 } from "lucide-react"
 import { ApiError } from "@/lib/api-client"
+import { signalRClient } from "@/lib/signalr-client"
 import {
   ACTIVITY_STATUS_LABELS,
   activityService,
   type ActivityDetail,
 } from "@/services/activity-service"
+import { PortalFooter } from "@/components/layout/portal-footer"
+import { PortalHeader } from "@/components/layout/portal-header"
 import { MapPicker } from "@/components/maps/map-picker"
+import { AttendanceButtonPanel } from "@/components/attendance/attendance-button-panel"
 import { RegistrationActionPanel } from "@/components/registrations/registration-action-panel"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { PageHead } from "@/components/ui/page-chrome"
 import { Separator } from "@/components/ui/separator"
 
 function formatDateTime(value: string | null) {
@@ -50,6 +55,32 @@ export default function ActivityDetailPage() {
 
   React.useEffect(() => {
     if (!activityId) return
+    void signalRClient.joinActivityGroup(activityId)
+    const bumpIfMatch = (payload?: { activityId?: string }) => {
+      if (!payload?.activityId || payload.activityId === activityId) {
+        setReloadTick((t) => t + 1)
+      }
+    }
+    const offSlots = signalRClient.on<{ activityId?: string }>("ActivitySlotsUpdated", bumpIfMatch)
+    const offCancelled = signalRClient.on<{ activityId?: string }>("ActivityCancelled", bumpIfMatch)
+    const offChanged = signalRClient.on<{ activityId?: string }>("ActivitiesChanged", bumpIfMatch)
+    const offPromoted = signalRClient.on<{ activityId?: string }>("WaitlistPromoted", bumpIfMatch)
+    const offRemoved = signalRClient.on<{ activityId?: string }>("RegistrationRemoved", bumpIfMatch)
+    const offReviewed = signalRClient.on<{ activityId?: string }>("CancelRequestReviewed", bumpIfMatch)
+
+    return () => {
+      offSlots()
+      offCancelled()
+      offChanged()
+      offPromoted()
+      offRemoved()
+      offReviewed()
+      void signalRClient.leaveActivityGroup(activityId)
+    }
+  }, [activityId])
+
+  React.useEffect(() => {
+    if (!activityId) return
     let active = true
     activityService
       .getById(activityId)
@@ -73,25 +104,22 @@ export default function ActivityDetailPage() {
   }, [activityId, reloadTick])
 
   return (
-    <div className="min-h-screen bg-frame text-foreground">
-      <header className="sticky top-0 z-chrome border-b border-sidebar-border bg-dthu-navy text-white">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4">
-          <Button
-            asChild
-            size="sm"
-            variant="outline"
-            className="border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white"
-          >
-            <Link href="/activities">
-              <ArrowLeft />
-              Quay lại danh sách
-            </Link>
-          </Button>
-          <span className="truncate text-control font-semibold text-white">Chi tiết hoạt động CTXH</span>
-        </div>
-      </header>
+    <div className="min-h-screen flex flex-col bg-frame text-foreground">
+      <PortalHeader />
 
-      <main className="mx-auto max-w-5xl px-4 py-6 space-y-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 space-y-5">
+        <PageHead
+          leading={
+            <Button asChild size="sm" variant="outline">
+              <Link href="/activities">
+                <ArrowLeft />
+                Quay lại
+              </Link>
+            </Button>
+          }
+          title={activity?.title ?? "Chi tiết hoạt động CTXH"}
+          description={activity ? (activity.organizerUnitName || activity.facultyName || "Cấp Trường") : "Thông tin chi tiết, bản đồ địa điểm và đăng ký tham gia"}
+        />
         {loading ? (
           <Card className="h-72 animate-pulse bg-muted/40" />
         ) : error || !activity ? (
@@ -248,20 +276,17 @@ export default function ActivityDetailPage() {
               </div>
 
               <div data-slot="attendance-panel">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Điểm danh GPS</CardTitle>
-                    <CardDescription>Phạm vi hợp lệ: {activity.geofenceRadiusMeters}m</CardDescription>
-                  </CardHeader>
-                  <CardContent className="text-small text-muted-foreground">
-                    Khu vực điểm danh GPS và khiếu nại minh chứng (sẽ kích hoạt ở Plan 6).
-                  </CardContent>
-                </Card>
+                <AttendanceButtonPanel
+                  activityId={activity.id}
+                  activityTitle={activity.title}
+                />
               </div>
             </div>
           </div>
         )}
       </main>
+
+      <PortalFooter />
     </div>
   )
 }

@@ -14,14 +14,20 @@ public sealed class FilesController : ControllerBase
 {
     private readonly IFileStorageService _fileStorageService;
     private readonly ICurrentUserService _currentUser;
+    private readonly IActivityRepository _activityRepository;
 
-    public FilesController(IFileStorageService fileStorageService, ICurrentUserService currentUser)
+    public FilesController(
+        IFileStorageService fileStorageService,
+        ICurrentUserService currentUser,
+        IActivityRepository activityRepository)
     {
         _fileStorageService = fileStorageService;
         _currentUser = currentUser;
+        _activityRepository = activityRepository;
     }
 
     [HttpPost("upload")]
+    [RequestSizeLimit(10_485_760)]
     [ProducesResponseType(typeof(FileUploadResult), StatusCodes.Status201Created)]
     public async Task<ActionResult<FileUploadResult>> Upload(
         [FromForm] IFormFile? file,
@@ -58,6 +64,7 @@ public sealed class FilesController : ControllerBase
                     throw new BadRequestException("activityId là bắt buộc khi tải ảnh bìa hoạt động.");
                 }
 
+                await EnsureActivityManagementScopeAsync(activityId.Value, userId, cancellationToken);
                 targetFolder = $"covers/{activityId.Value}";
                 break;
 
@@ -124,9 +131,14 @@ public sealed class FilesController : ControllerBase
                           Guid.TryParse(segments[2], out var ownerId) &&
                           ownerId == userId;
 
-            if (!canReview && !isOwner)
+            if (!isOwner)
             {
-                throw new ForbiddenException("Bạn không có quyền xem tệp minh chứng của sinh viên khác.");
+                if (!canReview || segments.Length < 4 || !Guid.TryParse(segments[1], out var evidenceActivityId))
+                {
+                    throw new ForbiddenException("Bạn không có quyền xem tệp minh chứng của sinh viên khác.");
+                }
+
+                await EnsureActivityManagementScopeAsync(evidenceActivityId, userId, cancellationToken);
             }
         }
 
@@ -137,5 +149,31 @@ public sealed class FilesController : ControllerBase
             cancellationToken);
 
         return Ok(new SignedUrlResponse(signedUrl, expiresInSeconds));
+    }
+
+    private async Task EnsureActivityManagementScopeAsync(
+        Guid activityId,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var activity = await _activityRepository.GetByIdWithDetailsAsync(activityId, cancellationToken)
+            ?? throw new NotFoundException("Không tìm thấy hoạt động tương ứng.");
+
+        if (_currentUser.IsSchoolWideAdmin)
+        {
+            return;
+        }
+
+        if (activity.FacultyId.HasValue && _currentUser.CanManageFaculty(activity.FacultyId.Value))
+        {
+            return;
+        }
+
+        if (!activity.FacultyId.HasValue && activity.CreatedBy == userId)
+        {
+            return;
+        }
+
+        throw new ForbiddenException("Bạn không có quyền thao tác trên tệp của hoạt động ngoài phạm vi phụ trách.");
     }
 }

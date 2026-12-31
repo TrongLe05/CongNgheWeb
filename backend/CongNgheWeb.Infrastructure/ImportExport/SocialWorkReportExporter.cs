@@ -28,7 +28,7 @@ public sealed class SocialWorkReportExporter : ISocialWorkReportExporter
         using var workbook = new XLWorkbook();
         var ws = workbook.Worksheets.Add("BaoCaoCTXH");
 
-        ws.Cell(1, 1).Value = title;
+        ws.Cell(1, 1).Value = SanitizeExcelCell(title);
         ws.Range(1, 1, 1, 9).Merge().Style.Font.SetBold().Font.SetFontSize(14);
         ws.Cell(2, 1).Value = $"Thời gian xuất (UTC+7): {vnNow:dd/MM/yyyy HH:mm}";
         ws.Range(2, 1, 2, 9).Merge().Style.Font.SetItalic().Font.SetFontSize(10);
@@ -54,10 +54,10 @@ public sealed class SocialWorkReportExporter : ISocialWorkReportExporter
             var r = rows[i];
             var rowIdx = i + 5;
             ws.Cell(rowIdx, 1).Value = i + 1;
-            ws.Cell(rowIdx, 2).Value = r.StudentCode;
-            ws.Cell(rowIdx, 3).Value = r.FullName;
-            ws.Cell(rowIdx, 4).Value = r.ClassName;
-            ws.Cell(rowIdx, 5).Value = r.FacultyName;
+            ws.Cell(rowIdx, 2).Value = SanitizeExcelCell(r.StudentCode);
+            ws.Cell(rowIdx, 3).Value = SanitizeExcelCell(r.FullName);
+            ws.Cell(rowIdx, 4).Value = SanitizeExcelCell(r.ClassName);
+            ws.Cell(rowIdx, 5).Value = SanitizeExcelCell(r.FacultyName);
             ws.Cell(rowIdx, 6).Value = r.SemesterDays;
             ws.Cell(rowIdx, 7).Value = r.CumulativeTotalDays;
             ws.Cell(rowIdx, 8).Value = r.IsCompleted ? "Đạt" : "Chưa đạt";
@@ -161,6 +161,18 @@ public sealed class SocialWorkReportExporter : ISocialWorkReportExporter
 
         var fileName = $"bao-cao-ctxh-{vnNow:yyyyMMdd-HHmm}.pdf";
         return new ExportFileResult(bytes, "application/pdf", fileName);
+    }
+
+    private static string SanitizeExcelCell(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        return value[0] is '=' or '+' or '-' or '@' or '\t' or '\r'
+            ? "'" + value
+            : value;
     }
 
     private static DateTimeOffset ToVietnamTime(DateTimeOffset utc)

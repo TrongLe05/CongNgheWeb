@@ -86,16 +86,29 @@ export function AttendanceButtonPanel({ activityId, activityTitle }: AttendanceB
     }
   }, [activityId, isAuthenticated, fetchSessions])
 
-  const activeSession = React.useMemo(() => {
-    return sessions.find((s) => {
+  const isSessionOpen = React.useCallback(
+    (s: AttendanceSessionDto) => {
       if (s.closedAt) return false
       if (s.expiresAt && nowMs > 0 && new Date(s.expiresAt).getTime() < nowMs) return false
-      return s.sessionType === "MAIN_ATTENDANCE" || s.sessionType === "QR"
-    })
-  }, [sessions, nowMs])
+      return true
+    },
+    [nowMs],
+  )
+
+  const activeGpsSession = React.useMemo(
+    () => sessions.find((s) => isSessionOpen(s) && s.sessionType === "MAIN_ATTENDANCE") ?? null,
+    [sessions, isSessionOpen],
+  )
+
+  const activeQrSession = React.useMemo(
+    () => sessions.find((s) => isSessionOpen(s) && s.sessionType === "QR") ?? null,
+    [sessions, isSessionOpen],
+  )
+
+  const activeSession = activeGpsSession ?? activeQrSession
 
   const handleGpsCheckIn = async () => {
-    if (!activeSession) return
+    if (!activeGpsSession) return
     setErrorMessage(null)
 
     if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -113,7 +126,7 @@ export function AttendanceButtonPanel({ activityId, activityTitle }: AttendanceB
         })
       })
 
-      const res = await attendanceService.checkIn(activeSession.sessionId, {
+      const res = await attendanceService.checkIn(activeGpsSession.sessionId, {
         method: "GPS_BUTTON",
         latitude: position.coords.latitude,
         longitude: position.coords.longitude,
@@ -132,11 +145,11 @@ export function AttendanceButtonPanel({ activityId, activityTitle }: AttendanceB
 
   const handleQrCheckIn = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!activeSession || !qrInput.trim()) return
+    if (!activeQrSession || !qrInput.trim()) return
     setErrorMessage(null)
     setCheckingIn(true)
     try {
-      const res = await attendanceService.checkIn(activeSession.sessionId, {
+      const res = await attendanceService.checkIn(activeQrSession.sessionId, {
         method: "QR",
         qrToken: qrInput.trim(),
       })
@@ -257,16 +270,18 @@ export function AttendanceButtonPanel({ activityId, activityTitle }: AttendanceB
           </div>
         ) : activeSession ? (
           <div className="space-y-3">
-            <Button
-              type="button"
-              size="lg"
-              className="w-full"
-              disabled={checkingIn}
-              onClick={() => void handleGpsCheckIn()}
-            >
-              <MapPin className="size-4" />
-              {checkingIn ? "Đang xác thực vị trí GPS..." : "Điểm danh ngay (GPS)"}
-            </Button>
+            {activeGpsSession && (
+              <Button
+                type="button"
+                size="lg"
+                className="w-full"
+                disabled={checkingIn}
+                onClick={() => void handleGpsCheckIn()}
+              >
+                <MapPin className="size-4" />
+                {checkingIn ? "Đang xác thực vị trí GPS..." : "Điểm danh ngay (GPS)"}
+              </Button>
+            )}
 
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span>
@@ -275,16 +290,18 @@ export function AttendanceButtonPanel({ activityId, activityTitle }: AttendanceB
                   ? new Date(activeSession.expiresAt).toLocaleTimeString("vi-VN")
                   : "Khi BTC đóng"}
               </span>
-              <button
-                type="button"
-                className="underline hover:text-foreground"
-                onClick={() => setShowQrMode((v) => !v)}
-              >
-                {showQrMode ? "Ẩn nhập mã QR" : "Dùng mã QR dự phòng"}
-              </button>
+              {activeGpsSession && activeQrSession && (
+                <button
+                  type="button"
+                  className="underline hover:text-foreground"
+                  onClick={() => setShowQrMode((v) => !v)}
+                >
+                  {showQrMode ? "Ẩn nhập mã QR" : "Dùng mã QR dự phòng"}
+                </button>
+              )}
             </div>
 
-            {showQrMode && (
+            {activeQrSession && (!activeGpsSession || showQrMode) && (
               <form onSubmit={(e) => void handleQrCheckIn(e)} className="flex flex-col sm:flex-row gap-2 pt-1">
                 <Input
                   value={qrInput}
@@ -292,7 +309,7 @@ export function AttendanceButtonPanel({ activityId, activityTitle }: AttendanceB
                   placeholder="Nhập mã QR từ Ban tổ chức"
                   className="flex-1"
                 />
-                <Button type="submit" variant="outline" disabled={checkingIn || !qrInput.trim()}>
+                <Button type="submit" variant={activeGpsSession ? "outline" : "default"} disabled={checkingIn || !qrInput.trim()}>
                   <QrCode className="size-4" />
                   Xác nhận QR
                 </Button>

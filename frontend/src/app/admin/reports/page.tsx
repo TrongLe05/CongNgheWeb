@@ -10,6 +10,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { PageHead } from "@/components/ui/page-chrome"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
@@ -117,39 +118,36 @@ export default function AdminReportsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-xl font-bold text-foreground">Báo cáo Tổng hợp Ngày CTXH</h2>
-          <p className="text-sm text-muted-foreground">
-            Hiển thị đầy đủ sinh viên đang học (bao gồm cả SV 0.0 ngày), tách rõ số ngày học kỳ và tích lũy toàn khóa.
-          </p>
-        </div>
-
-        {hasPermission("reports.export") && (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="sm"
-              disabled={exporting !== null}
-              onClick={() => void handleExport("xlsx")}
-            >
-              <FileSpreadsheet className="size-4" />
-              {exporting === "xlsx" ? "Đang xuất Excel..." : "Xuất Excel (.xlsx)"}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={exporting !== null}
-              onClick={() => void handleExport("pdf")}
-            >
-              <FileText className="size-4" />
-              {exporting === "pdf" ? "Đang xuất PDF..." : "Xuất PDF (.pdf)"}
-            </Button>
-          </div>
-        )}
-      </div>
+    <div className="space-y-5">
+      <PageHead
+        title="Báo cáo Tổng hợp Ngày CTXH"
+        description="Hiển thị đầy đủ sinh viên đang học (bao gồm cả SV 0.0 ngày), tách rõ số ngày học kỳ và tích lũy toàn khóa."
+        actions={
+          hasPermission("reports.export") ? (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                disabled={exporting !== null}
+                onClick={() => void handleExport("xlsx")}
+              >
+                <FileSpreadsheet className="size-4" />
+                {exporting === "xlsx" ? "Đang xuất Excel..." : "Xuất Excel (.xlsx)"}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={exporting !== null}
+                onClick={() => void handleExport("pdf")}
+              >
+                <FileText className="size-4" />
+                {exporting === "pdf" ? "Đang xuất PDF..." : "Xuất PDF (.pdf)"}
+              </Button>
+            </>
+          ) : undefined
+        }
+      />
 
       {/* Filters */}
       <Card>
@@ -266,7 +264,7 @@ export default function AdminReportsPage() {
         <CardHeader className="flex flex-row items-center justify-between gap-2">
           <div>
             <CardTitle className="text-base">Bảng xem trước ({totalCount} sinh viên)</CardTitle>
-            <CardDescription>Dữ liệu tổng hợp trực tiếp qua Dapper trên PostgreSQL.</CardDescription>
+            <CardDescription>Tổng hợp số ngày Công tác Xã hội tích lũy của sinh viên theo bộ lọc.</CardDescription>
           </div>
           {exporting && (
             <Badge variant="info">
