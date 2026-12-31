@@ -1,4 +1,5 @@
 using CongNgheWeb.Application.Common.Interfaces;
+using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Logging;
@@ -79,7 +80,7 @@ public sealed class SmtpOtpSender : IEmailOtpSender
             await client.AuthenticateAsync(_options.Username, _options.Password, cancellationToken);
         }
 
-        await client.SendAsync(message, cancellationToken);
+        await client.SendAsync(new SendRequest(message), cancellationToken);
         await client.DisconnectAsync(true, cancellationToken);
     }
 }
