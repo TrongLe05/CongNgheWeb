@@ -77,8 +77,16 @@ public sealed class AuthService : IAuthService
         var storedToken = await _authRepository.FindRefreshTokenByHashAsync(tokenHash, cancellationToken);
 
         var now = DateTimeOffset.UtcNow;
-        if (storedToken is null || storedToken.RevokedAt is not null || storedToken.ExpiresAt <= now)
+        if (storedToken is null || storedToken.ExpiresAt <= now)
         {
+            throw new UnauthorizedException("Phiên đăng nhập đã hết hạn hoặc không hợp lệ.");
+        }
+
+        if (storedToken.RevokedAt is not null)
+        {
+            // Possible refresh token reuse/theft: revoke all active sessions for this user
+            await _authRepository.RevokeAllUserRefreshTokensAsync(storedToken.UserId, now, cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
             throw new UnauthorizedException("Phiên đăng nhập đã hết hạn hoặc không hợp lệ.");
         }
 
@@ -145,6 +153,11 @@ public sealed class AuthService : IAuthService
         if (!_passwordHasher.Verify(request.CurrentPassword, user.PasswordHash))
         {
             throw new BadRequestException("Mật khẩu hiện tại không đúng.");
+        }
+
+        if (string.Equals(request.CurrentPassword, request.NewPassword, StringComparison.Ordinal))
+        {
+            throw new BadRequestException("Mật khẩu mới phải khác mật khẩu hiện tại.");
         }
 
         var (isStrong, strengthError) = _passwordStrengthValidator.Validate(request.NewPassword);

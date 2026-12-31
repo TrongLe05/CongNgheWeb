@@ -141,6 +141,7 @@ public sealed class UsersController : ControllerBase
 
     [HttpPost("import")]
     [HasPermission("users.import")]
+    [RequestSizeLimit(10_485_760)]
     [ProducesResponseType(typeof(ImportStudentsResult), StatusCodes.Status200OK)]
     public async Task<ActionResult<ImportStudentsResult>> ImportStudents(
         [FromForm] IFormFile? file,

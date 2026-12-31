@@ -289,19 +289,23 @@ public sealed class RoleService : IRoleService
             }
         }
 
-        var newUserRoles = assignments.Select(a =>
-        {
-            var role = roleMap[a.RoleId];
-            var effectiveFacultyId = string.Equals(role.ScopeType, "FACULTY", StringComparison.OrdinalIgnoreCase)
-                ? a.FacultyId
-                : null;
-            return new UserRole
+        var newUserRoles = assignments
+            .Select(a =>
+            {
+                var role = roleMap[a.RoleId];
+                var effectiveFacultyId = string.Equals(role.ScopeType, "FACULTY", StringComparison.OrdinalIgnoreCase)
+                    ? a.FacultyId
+                    : null;
+                return (RoleId: a.RoleId, FacultyId: effectiveFacultyId);
+            })
+            .Distinct()
+            .Select(x => new UserRole
             {
                 UserId = userId,
-                RoleId = a.RoleId,
-                FacultyId = effectiveFacultyId
-            };
-        }).ToList();
+                RoleId = x.RoleId,
+                FacultyId = x.FacultyId
+            })
+            .ToList();
 
         await using var tx = await _unitOfWork.BeginTransactionAsync(cancellationToken);
         await _roleRepository.ReplaceUserRolesAsync(userId, newUserRoles, cancellationToken);
