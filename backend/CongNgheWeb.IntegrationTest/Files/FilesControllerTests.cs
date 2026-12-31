@@ -27,7 +27,8 @@ public class FilesControllerTests : IClassFixture<WebApplicationFactory<Program>
 
     private WebApplicationFactory<Program> CreateFactoryWithSnapshot(
         UserAccessSnapshot snapshot,
-        Mock<IFileStorageService>? storageMock = null)
+        Mock<IFileStorageService>? storageMock = null,
+        Mock<IActivityRepository>? activityRepoMock = null)
     {
         var providerMock = new Mock<IUserAccessProvider>();
         providerMock.Setup(p => p.GetSnapshotAsync(snapshot.UserId, It.IsAny<CancellationToken>()))
@@ -50,6 +51,11 @@ public class FilesControllerTests : IClassFixture<WebApplicationFactory<Program>
                 services.AddScoped(_ => providerMock.Object);
                 services.RemoveAll<IFileStorageService>();
                 services.AddScoped(_ => fileStorage.Object);
+                if (activityRepoMock is not null)
+                {
+                    services.RemoveAll<IActivityRepository>();
+                    services.AddScoped(_ => activityRepoMock.Object);
+                }
             });
         });
     }
@@ -114,14 +120,19 @@ public class FilesControllerTests : IClassFixture<WebApplicationFactory<Program>
     {
         var organizerId = Guid.NewGuid();
         var activityId = Guid.NewGuid();
+        var facultyId = Guid.NewGuid();
         var snapshot = new UserAccessSnapshot(
             organizerId, false, false, false,
             new HashSet<string>(["ORGANIZER"]),
             new HashSet<string>(["activities.create", "activities.manage"]),
-            new HashSet<Guid>(),
+            new HashSet<Guid>([facultyId]),
             false);
 
-        using var factory = CreateFactoryWithSnapshot(snapshot);
+        var activityRepoMock = new Mock<IActivityRepository>();
+        activityRepoMock.Setup(r => r.GetByIdWithDetailsAsync(activityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Activity { Id = activityId, FacultyId = facultyId, CreatedBy = organizerId, Title = "Test" });
+
+        using var factory = CreateFactoryWithSnapshot(snapshot, activityRepoMock: activityRepoMock);
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateJwt(factory, organizerId));
