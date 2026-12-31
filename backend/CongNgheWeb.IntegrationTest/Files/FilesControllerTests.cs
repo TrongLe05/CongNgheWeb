@@ -43,6 +43,8 @@ public class FilesControllerTests : IClassFixture<WebApplicationFactory<Program>
                 It.IsAny<string>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((string path, int _, CancellationToken _) => $"https://supabase.local/signed/{path}");
 
+        var activityRepo = activityRepoMock ?? new Mock<IActivityRepository>();
+
         return _factory.WithWebHostBuilder(builder =>
         {
             builder.ConfigureServices(services =>
@@ -51,11 +53,8 @@ public class FilesControllerTests : IClassFixture<WebApplicationFactory<Program>
                 services.AddScoped(_ => providerMock.Object);
                 services.RemoveAll<IFileStorageService>();
                 services.AddScoped(_ => fileStorage.Object);
-                if (activityRepoMock is not null)
-                {
-                    services.RemoveAll<IActivityRepository>();
-                    services.AddScoped(_ => activityRepoMock.Object);
-                }
+                services.RemoveAll<IActivityRepository>();
+                services.AddScoped(_ => activityRepo.Object);
             });
         });
     }
