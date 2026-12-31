@@ -13,6 +13,7 @@ import {
 } from "lucide-react"
 import { useAuth } from "@/contexts/auth-context"
 import { ApiError } from "@/lib/api-client"
+import { signalRClient } from "@/lib/signalr-client"
 import {
   ACTIVITY_STATUS_LABELS,
   activityService,
@@ -79,6 +80,20 @@ export default function ActivitiesPage() {
   const [totalCount, setTotalCount] = React.useState(0)
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
+  const [reloadTick, setReloadTick] = React.useState(0)
+
+  React.useEffect(() => {
+    if (!isAuthenticated) return
+    const bump = () => setReloadTick((t) => t + 1)
+    const offChanged = signalRClient.on("ActivitiesChanged", bump)
+    const offSlots = signalRClient.on("ActivitySlotsUpdated", bump)
+    const offCancelled = signalRClient.on("ActivityCancelled", bump)
+    return () => {
+      offChanged()
+      offSlots()
+      offCancelled()
+    }
+  }, [isAuthenticated])
 
   React.useEffect(() => {
     if (!isAuthenticated) return
@@ -129,7 +144,7 @@ export default function ActivitiesPage() {
     return () => {
       active = false
     }
-  }, [isAuthenticated, tab, search, status, facultyId, semesterId, mandatoryFilter, sortBy, sortOrder, page])
+  }, [isAuthenticated, tab, search, status, facultyId, semesterId, mandatoryFilter, sortBy, sortOrder, page, reloadTick])
 
   return (
     <div className="min-h-screen flex flex-col bg-frame text-foreground">

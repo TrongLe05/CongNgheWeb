@@ -213,7 +213,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex bg-frame text-foreground">
       {/* Desktop Fixed Sidebar — Flat solid --sidebar color */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:shrink-0 border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
+      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:flex-col lg:shrink-0 border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
         <div className="flex h-16 items-center gap-2.5 border-b border-sidebar-border px-4">
           <Image
             src="/logokonen.png"

@@ -16,6 +16,7 @@ import {
   XCircle,
 } from "lucide-react"
 import { ApiError } from "@/lib/api-client"
+import { signalRClient } from "@/lib/signalr-client"
 import { activityService, type ActivitySummary } from "@/services/activity-service"
 import {
   attendanceService,
@@ -103,6 +104,30 @@ export default function AdminAttendancePage() {
       setLoading(false)
     }
   }, [searchTerm])
+
+  React.useEffect(() => {
+    const trimmed = activityId.trim()
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    if (!uuidRegex.test(trimmed)) return
+
+    void signalRClient.joinActivityGroup(trimmed)
+    const refreshIfMatch = (payload?: { activityId?: string }) => {
+      if (!payload?.activityId || payload.activityId === trimmed) {
+        void loadActivityData(trimmed)
+      }
+    }
+
+    const offOpened = signalRClient.on<{ activityId?: string }>("AttendanceSessionOpened", refreshIfMatch)
+    const offClosed = signalRClient.on<{ activityId?: string }>("AttendanceSessionClosed", refreshIfMatch)
+    const offUpdated = signalRClient.on<{ activityId?: string }>("AttendanceUpdated", refreshIfMatch)
+
+    return () => {
+      offOpened()
+      offClosed()
+      offUpdated()
+      void signalRClient.leaveActivityGroup(trimmed)
+    }
+  }, [activityId, loadActivityData])
 
   const handleOpenSession = async (sessionType: "MAIN_ATTENDANCE" | "QR") => {
     if (!activityId.trim()) return

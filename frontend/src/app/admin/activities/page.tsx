@@ -11,11 +11,12 @@ import {
   Plus,
   Send,
   Trash2,
-  Upload,
+  X,
   XCircle,
 } from "lucide-react"
 import { useAuth } from "@/contexts/auth-context"
 import { ApiError } from "@/lib/api-client"
+import { signalRClient } from "@/lib/signalr-client"
 import {
   ACTIVITY_STATUS_LABELS,
   activityService,
@@ -28,6 +29,8 @@ import {
 import {
   catalogService,
   type ActivityCategory,
+  type ClassRoom,
+  type Cohort,
   type Faculty,
   type Semester,
 } from "@/services/catalog-service"
@@ -36,7 +39,10 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { DateRangePicker, type DateRange } from "@/components/ui/date-picker"
+import { FileUpload, type FileUploadItem } from "@/components/ui/file-upload"
 import { PageHead } from "@/components/ui/page-chrome"
+import { TimePicker } from "@/components/ui/time-picker"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
@@ -125,22 +131,38 @@ export default function AdminActivitiesPage() {
   const [notice, setNotice] = React.useState<string | null>(null)
 
   const [faculties, setFaculties] = React.useState<Faculty[]>([])
+  const [cohorts, setCohorts] = React.useState<Cohort[]>([])
+  const [classes, setClasses] = React.useState<ClassRoom[]>([])
   const [semesters, setSemesters] = React.useState<Semester[]>([])
   const [categories, setCategories] = React.useState<ActivityCategory[]>([])
 
   const [formOpen, setFormOpen] = React.useState(false)
   const [editingId, setEditingId] = React.useState<string | null>(null)
   const [form, setForm] = React.useState<ActivityFormState>(() => createEmptyForm())
+  const [formError, setFormError] = React.useState<string | null>(null)
   const [submitting, setSubmitting] = React.useState(false)
   const [uploadingCover, setUploadingCover] = React.useState(false)
+  const [coverFiles, setCoverFiles] = React.useState<FileUploadItem[]>([])
+
+  const [actionDialog, setActionDialog] = React.useState<{
+    type: "cancel" | "reject" | "delete"
+    activity: ActivitySummary
+  } | null>(null)
+  const [actionReason, setActionReason] = React.useState("")
+  const [actionSubmitting, setActionSubmitting] = React.useState(false)
+  const [actionError, setActionError] = React.useState<string | null>(null)
 
   React.useEffect(() => {
     Promise.all([
       catalogService.getFaculties({ page: 1, pageSize: 100 }).catch(() => null),
+      catalogService.getCohorts({ page: 1, pageSize: 100 }).catch(() => null),
+      catalogService.getClasses({ page: 1, pageSize: 200 }).catch(() => null),
       catalogService.getSemesters({ page: 1, pageSize: 100 }).catch(() => null),
       catalogService.getActivityCategories({ page: 1, pageSize: 100 }).catch(() => null),
-    ]).then(([fRes, sRes, cRes]) => {
+    ]).then(([fRes, coRes, clRes, sRes, cRes]) => {
       if (fRes) setFaculties(fRes.items)
+      if (coRes) setCohorts(coRes.items)
+      if (clRes) setClasses(clRes.items)
       if (sRes) setSemesters(sRes.items)
       if (cRes) setCategories(cRes.items)
     })
@@ -148,6 +170,17 @@ export default function AdminActivitiesPage() {
 
   const [reloadTick, setReloadTick] = React.useState(0)
   const triggerReload = React.useCallback(() => setReloadTick((t) => t + 1), [])
+
+  React.useEffect(() => {
+    const offChanged = signalRClient.on("ActivitiesChanged", triggerReload)
+    const offSlots = signalRClient.on("ActivitySlotsUpdated", triggerReload)
+    const offCancelled = signalRClient.on("ActivityCancelled", triggerReload)
+    return () => {
+      offChanged()
+      offSlots()
+      offCancelled()
+    }
+  }, [triggerReload])
 
   React.useEffect(() => {
     let active = true
@@ -183,6 +216,8 @@ export default function AdminActivitiesPage() {
   const openCreateForm = () => {
     setEditingId(null)
     setForm(createEmptyForm(semesters[0]?.id ?? "", categories[0]?.id ?? ""))
+    setCoverFiles([])
+    setFormError(null)
     setFormOpen(true)
     setError(null)
     setNotice(null)
@@ -191,6 +226,7 @@ export default function AdminActivitiesPage() {
   const openEditForm = async (id: string) => {
     setError(null)
     setNotice(null)
+    setFormError(null)
     try {
       const detail: ActivityDetail = await activityService.getById(id)
       const scopeType = detail.targetScope?.type ?? "SCHOOL"
@@ -204,6 +240,7 @@ export default function AdminActivitiesPage() {
               : ""
 
       setEditingId(detail.id)
+      setCoverFiles([])
       setForm({
         title: detail.title,
         description: detail.description ?? "",
@@ -236,19 +273,73 @@ export default function AdminActivitiesPage() {
     }
   }
 
-  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
+  const parseLocalDate = (val: string): Date | undefined => {
+    if (!val) return undefined
+    const [datePart] = val.split("T")
+    if (!datePart) return undefined
+    const [y, m, d] = datePart.split("-").map(Number)
+    if (!y || !m || !d) return undefined
+    return new Date(y, m - 1, d)
+  }
+
+  const getTimePart = (val: string, fallback: string): string => {
+    const parts = val.split("T")
+    return parts[1]?.slice(0, 5) || fallback
+  }
+
+  const combineDateAndTime = (date: Date | undefined, time: string): string => {
+    if (!date) return ""
+    const pad = (n: number) => String(n).padStart(2, "0")
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${time || "00:00"}`
+  }
+
+  const handleRegistrationRangeChange = (range: DateRange | undefined) => {
+    setForm((prev) => ({
+      ...prev,
+      registrationOpenAt: combineDateAndTime(range?.from, getTimePart(prev.registrationOpenAt, "07:00")),
+      registrationCloseAt: combineDateAndTime(range?.to ?? range?.from, getTimePart(prev.registrationCloseAt, "23:59")),
+    }))
+  }
+
+  const handleActivityRangeChange = (range: DateRange | undefined) => {
+    setForm((prev) => ({
+      ...prev,
+      startTime: combineDateAndTime(range?.from, getTimePart(prev.startTime, "07:00")),
+      endTime: combineDateAndTime(range?.to ?? range?.from, getTimePart(prev.endTime, "11:00")),
+    }))
+  }
+
+  const handleCoverFilesAdded = async (added: FileUploadItem[]) => {
+    const item = added[0]
+    if (!item) return
     setUploadingCover(true)
-    setError(null)
+    setFormError(null)
+    setCoverFiles([{ ...item, progress: 25 }])
+
+    const progressTimer = window.setInterval(() => {
+      setCoverFiles((prev) =>
+        prev.map((f) =>
+          f.id === item.id && (f.progress ?? 0) < 85
+            ? { ...f, progress: Math.min(85, (f.progress ?? 25) + 15) }
+            : f,
+        ),
+      )
+    }, 180)
+
     try {
-      const targetId = editingId || (typeof crypto !== "undefined" ? crypto.randomUUID() : "00000000-0000-0000-0000-000000000001")
-      const uploaded = await activityService.uploadCover(file, targetId)
+      const targetId =
+        editingId ||
+        (typeof crypto !== "undefined" ? crypto.randomUUID() : "00000000-0000-0000-0000-000000000001")
+      const uploaded = await activityService.uploadCover(item.file, targetId)
       setForm((prev) => ({ ...prev, coverImageUrl: uploaded.publicUrl || uploaded.path }))
+      setCoverFiles([{ ...item, progress: 100 }])
       setNotice("Đã tải ảnh bìa lên thành công.")
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Tải ảnh bìa thất bại.")
+      const msg = err instanceof ApiError ? err.message : "Tải ảnh bìa thất bại."
+      setCoverFiles([{ ...item, error: msg }])
+      setFormError(msg)
     } finally {
+      window.clearInterval(progressTimer)
       setUploadingCover(false)
     }
   }
@@ -302,44 +393,38 @@ export default function AdminActivitiesPage() {
   }
 
   const handleSave = async (isDraft: boolean) => {
+    setFormError(null)
     setError(null)
     setNotice(null)
 
     if (!form.title.trim()) {
-      setError("Vui lòng nhập tên hoạt động.")
-      window.scrollTo({ top: 0, behavior: "smooth" })
+      setFormError("Vui lòng nhập tên hoạt động.")
       return
     }
     if (!form.semesterId) {
-      setError("Vui lòng chọn học kỳ cho hoạt động.")
-      window.scrollTo({ top: 0, behavior: "smooth" })
+      setFormError("Vui lòng chọn học kỳ cho hoạt động.")
       return
     }
     if (!form.categoryId) {
-      setError("Vui lòng chọn loại hoạt động.")
-      window.scrollTo({ top: 0, behavior: "smooth" })
+      setFormError("Vui lòng chọn loại hoạt động.")
       return
     }
     if (!form.locationName.trim()) {
-      setError("Vui lòng nhập tên địa điểm tổ chức.")
-      window.scrollTo({ top: 0, behavior: "smooth" })
+      setFormError("Vui lòng nhập tên địa điểm tổ chức.")
       return
     }
     const startMs = new Date(form.startTime).getTime()
     const endMs = new Date(form.endTime).getTime()
     if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs <= startMs) {
-      setError("Thời gian kết thúc phải lớn hơn thời gian bắt đầu.")
-      window.scrollTo({ top: 0, behavior: "smooth" })
+      setFormError("Thời gian kết thúc phải lớn hơn thời gian bắt đầu.")
       return
     }
     if (!Number.isFinite(Number(form.maxParticipants)) || Number(form.maxParticipants) <= 0) {
-      setError("Số lượng tham gia tối đa phải lớn hơn 0.")
-      window.scrollTo({ top: 0, behavior: "smooth" })
+      setFormError("Số lượng tham gia tối đa phải lớn hơn 0.")
       return
     }
     if (!Number.isFinite(Number(form.socialWorkDays)) || Number(form.socialWorkDays) <= 0) {
-      setError("Số ngày CTXH quy đổi phải lớn hơn 0.")
-      window.scrollTo({ top: 0, behavior: "smooth" })
+      setFormError("Số ngày CTXH quy đổi phải lớn hơn 0.")
       return
     }
 
@@ -364,9 +449,46 @@ export default function AdminActivitiesPage() {
       setFormOpen(false)
       triggerReload()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Lưu hoạt động thất bại.")
+      setFormError(err instanceof ApiError ? err.message : "Lưu hoạt động thất bại.")
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  const openActionDialog = (type: "cancel" | "reject" | "delete", activity: ActivitySummary) => {
+    setActionDialog({ type, activity })
+    setActionReason("")
+    setActionError(null)
+  }
+
+  const handleConfirmActionDialog = async () => {
+    if (!actionDialog) return
+    const { type, activity } = actionDialog
+
+    if ((type === "cancel" || type === "reject") && !actionReason.trim()) {
+      setActionError(type === "cancel" ? "Vui lòng nhập lý do hủy hoạt động." : "Vui lòng nhập lý do từ chối hoạt động.")
+      return
+    }
+
+    setActionSubmitting(true)
+    setActionError(null)
+    try {
+      if (type === "cancel") {
+        await activityService.cancel(activity.id, actionReason.trim())
+        setNotice("Đã hủy hoạt động thành công.")
+      } else if (type === "reject") {
+        await activityService.reject(activity.id, actionReason.trim())
+        setNotice("Đã từ chối hoạt động.")
+      } else {
+        await activityService.delete(activity.id)
+        setNotice("Đã xóa hoạt động.")
+      }
+      setActionDialog(null)
+      triggerReload()
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "Thao tác thất bại.")
+    } finally {
+      setActionSubmitting(false)
     }
   }
 
@@ -415,14 +537,40 @@ export default function AdminActivitiesPage() {
       )}
 
       {formOpen && (
-        <Card>
-          <CardHeader>
-            <CardTitle>{editingId ? "Chỉnh sửa hoạt động CTXH" : "Tạo hoạt động CTXH mới"}</CardTitle>
-            <CardDescription>
-              Điền đầy đủ thời gian, tọa độ địa điểm, đối tượng áp dụng và quy tắc Whitelist (nếu có).
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-5">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="activity-form-modal-title"
+        >
+          <Card className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden bg-card shadow-xl">
+            <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-border py-4">
+              <div>
+                <CardTitle id="activity-form-modal-title">
+                  {editingId ? "Chỉnh sửa hoạt động CTXH" : "Tạo hoạt động CTXH mới"}
+                </CardTitle>
+                <CardDescription>
+                  Điền đầy đủ thời gian, tọa độ địa điểm, đối tượng áp dụng và quy tắc Whitelist (nếu có).
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setFormOpen(false)}
+                disabled={submitting}
+                aria-label="Đóng hộp thoại"
+              >
+                <X className="size-4" />
+              </Button>
+            </CardHeader>
+            <CardContent className="flex-1 space-y-5 overflow-y-auto p-5">
+              {formError && (
+                <Alert variant="destructive">
+                  <AlertTitle>Không thể lưu hoạt động</AlertTitle>
+                  <AlertDescription>{formError}</AlertDescription>
+                </Alert>
+              )}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="space-y-1.5 md:col-span-2">
                 <Label htmlFor="act-title">Tên hoạt động *</Label>
@@ -506,44 +654,96 @@ export default function AdminActivitiesPage() {
                 </select>
               </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="act-open">Mở đăng ký</Label>
-                <Input
-                  id="act-open"
-                  type="datetime-local"
-                  value={form.registrationOpenAt}
-                  onChange={(e) => setForm((p) => ({ ...p, registrationOpenAt: e.target.value }))}
+              <div className="space-y-2">
+                <Label>Thời gian mở – đóng đăng ký</Label>
+                <DateRangePicker
+                  value={{
+                    from: parseLocalDate(form.registrationOpenAt),
+                    to: parseLocalDate(form.registrationCloseAt),
+                  }}
+                  onChange={handleRegistrationRangeChange}
+                  placeholder="Chọn ngày mở – đóng đăng ký"
                 />
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <Label className="text-caption text-muted-foreground">Giờ mở</Label>
+                    <TimePicker
+                      aria-label="Giờ mở đăng ký"
+                      value={getTimePart(form.registrationOpenAt, "07:00")}
+                      onValueChange={(nextTime) =>
+                        setForm((p) => ({
+                          ...p,
+                          registrationOpenAt: combineDateAndTime(
+                            parseLocalDate(p.registrationOpenAt) ?? new Date(),
+                            nextTime,
+                          ),
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-caption text-muted-foreground">Giờ đóng</Label>
+                    <TimePicker
+                      aria-label="Giờ đóng đăng ký"
+                      value={getTimePart(form.registrationCloseAt, "23:55")}
+                      onValueChange={(nextTime) =>
+                        setForm((p) => ({
+                          ...p,
+                          registrationCloseAt: combineDateAndTime(
+                            parseLocalDate(p.registrationCloseAt) ?? parseLocalDate(p.registrationOpenAt) ?? new Date(),
+                            nextTime,
+                          ),
+                        }))
+                      }
+                    />
+                  </div>
+                </div>
               </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="act-close">Đóng đăng ký</Label>
-                <Input
-                  id="act-close"
-                  type="datetime-local"
-                  value={form.registrationCloseAt}
-                  onChange={(e) => setForm((p) => ({ ...p, registrationCloseAt: e.target.value }))}
+              <div className="space-y-2">
+                <Label>Thời gian bắt đầu – kết thúc diễn ra *</Label>
+                <DateRangePicker
+                  value={{
+                    from: parseLocalDate(form.startTime),
+                    to: parseLocalDate(form.endTime),
+                  }}
+                  onChange={handleActivityRangeChange}
+                  placeholder="Chọn ngày bắt đầu – kết thúc"
                 />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="act-start">Bắt đầu diễn ra *</Label>
-                <Input
-                  id="act-start"
-                  type="datetime-local"
-                  value={form.startTime}
-                  onChange={(e) => setForm((p) => ({ ...p, startTime: e.target.value }))}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="act-end">Kết thúc diễn ra *</Label>
-                <Input
-                  id="act-end"
-                  type="datetime-local"
-                  value={form.endTime}
-                  onChange={(e) => setForm((p) => ({ ...p, endTime: e.target.value }))}
-                />
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <Label className="text-caption text-muted-foreground">Giờ bắt đầu</Label>
+                    <TimePicker
+                      aria-label="Giờ bắt đầu diễn ra"
+                      value={getTimePart(form.startTime, "07:00")}
+                      onValueChange={(nextTime) =>
+                        setForm((p) => ({
+                          ...p,
+                          startTime: combineDateAndTime(
+                            parseLocalDate(p.startTime) ?? new Date(),
+                            nextTime,
+                          ),
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-caption text-muted-foreground">Giờ kết thúc</Label>
+                    <TimePicker
+                      aria-label="Giờ kết thúc diễn ra"
+                      value={getTimePart(form.endTime, "11:00")}
+                      onValueChange={(nextTime) =>
+                        setForm((p) => ({
+                          ...p,
+                          endTime: combineDateAndTime(
+                            parseLocalDate(p.endTime) ?? parseLocalDate(p.startTime) ?? new Date(),
+                            nextTime,
+                          ),
+                        }))
+                      }
+                    />
+                  </div>
+                </div>
               </div>
 
               <div className="space-y-1.5">
@@ -570,21 +770,29 @@ export default function AdminActivitiesPage() {
               </div>
 
               <div className="space-y-1.5 md:col-span-2">
-                <Label htmlFor="act-cover">Ảnh bìa (tải lên thư mục covers/ hoặc nhập URL)</Label>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Input
-                    id="act-cover"
-                    value={form.coverImageUrl}
-                    onChange={(e) => setForm((p) => ({ ...p, coverImageUrl: e.target.value }))}
-                    placeholder="covers/..."
-                    className="flex-1 min-w-[200px]"
-                  />
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-input bg-card px-3 py-2 text-small font-medium hover:bg-muted">
-                    <Upload className="size-4" />
-                    {uploadingCover ? "Đang tải..." : "Tải ảnh bìa"}
-                    <input type="file" accept="image/*" className="hidden" onChange={handleCoverUpload} disabled={uploadingCover} />
-                  </label>
-                </div>
+                <Label>Ảnh bìa hoạt động (Tệp đính kèm)</Label>
+                <FileUpload
+                  value={coverFiles}
+                  onValueChange={(next) => {
+                    setCoverFiles(next)
+                    if (next.length === 0) {
+                      setForm((prev) => ({ ...prev, coverImageUrl: "" }))
+                    }
+                  }}
+                  onFilesAdded={(added) => void handleCoverFilesAdded(added)}
+                  accept="image/*"
+                  maxSize={5 * 1024 * 1024}
+                  maxFiles={1}
+                  multiple={false}
+                  disabled={uploadingCover}
+                  title="Kéo thả ảnh bìa vào đây hoặc"
+                  actionLabel="chọn từ máy tính"
+                />
+                {form.coverImageUrl && coverFiles.length === 0 && (
+                  <p className="text-caption text-muted-foreground">
+                    Đã có ảnh bìa hiện tại — tải tệp mới nếu bạn muốn thay thế.
+                  </p>
+                )}
               </div>
             </div>
 
@@ -633,6 +841,7 @@ export default function AdminActivitiesPage() {
                     setForm((p) => ({
                       ...p,
                       targetScopeType: e.target.value as ActivityFormState["targetScopeType"],
+                      targetScopeValues: "",
                     }))
                   }
                   className="h-9 w-full rounded-md border border-input bg-card px-3 text-small text-foreground"
@@ -644,17 +853,82 @@ export default function AdminActivitiesPage() {
                 </select>
               </div>
 
-              {form.targetScopeType !== "SCHOOL" && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="act-scope-values">Giá trị (ngăn cách bằng dấu phẩy)</Label>
-                  <Input
-                    id="act-scope-values"
-                    value={form.targetScopeValues}
-                    onChange={(e) => setForm((p) => ({ ...p, targetScopeValues: e.target.value }))}
-                    placeholder="Ví dụ: K23, K24 hoặc UUID Khoa"
-                  />
-                </div>
-              )}
+              {form.targetScopeType !== "SCHOOL" && (() => {
+                const selectedValues = form.targetScopeValues
+                  .split(",")
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+
+                const toggleScopeValue = (val: string) => {
+                  const next = selectedValues.includes(val)
+                    ? selectedValues.filter((v) => v !== val)
+                    : [...selectedValues, val]
+                  setForm((p) => ({ ...p, targetScopeValues: next.join(", ") }))
+                }
+
+                const options: { value: string; label: string; sub?: string }[] =
+                  form.targetScopeType === "FACULTY"
+                    ? faculties.map((f) => ({ value: f.id, label: f.name, sub: f.code }))
+                    : form.targetScopeType === "COHORT"
+                      ? cohorts.map((c) => ({ value: c.code, label: `${c.code} — ${c.name}` }))
+                      : classes.map((cl) => ({
+                          value: cl.code,
+                          label: `${cl.code} — ${cl.name}`,
+                          sub: cl.facultyCode || cl.facultyName,
+                        }))
+
+                const scopeLabel =
+                  form.targetScopeType === "FACULTY"
+                    ? "Chọn Khoa áp dụng"
+                    : form.targetScopeType === "COHORT"
+                      ? "Chọn Khóa áp dụng"
+                      : "Chọn Lớp áp dụng"
+
+                return (
+                  <div className="space-y-1.5 md:col-span-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label>{scopeLabel}</Label>
+                      <span className="text-caption text-muted-foreground">
+                        Đã chọn: <strong className="text-foreground">{selectedValues.length}</strong>
+                      </span>
+                    </div>
+                    {options.length === 0 ? (
+                      <p className="rounded-md border border-border bg-secondary px-3 py-2 text-caption text-muted-foreground">
+                        Chưa có dữ liệu danh mục phù hợp.
+                      </p>
+                    ) : (
+                      <div className="max-h-44 overflow-y-auto rounded-md border border-input bg-card p-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                        {options.map((opt) => {
+                          const checked = selectedValues.includes(opt.value)
+                          return (
+                            <label
+                              key={opt.value}
+                              className={`flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-small transition-colors ${
+                                checked
+                                  ? "border-primary bg-accent text-primary font-medium"
+                                  : "border-border bg-background text-foreground hover:bg-secondary"
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleScopeValue(opt.value)}
+                                className="accent-primary"
+                              />
+                              <span className="min-w-0 flex-1 truncate">{opt.label}</span>
+                              {opt.sub && (
+                                <span className="shrink-0 text-micro text-muted-foreground">
+                                  {opt.sub}
+                                </span>
+                              )}
+                            </label>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )
+              })()}
             </div>
 
             <Separator />
@@ -781,7 +1055,8 @@ export default function AdminActivitiesPage() {
               ))}
             </div>
 
-            <div className="flex flex-wrap justify-end gap-2 pt-2">
+            </CardContent>
+            <div className="flex flex-wrap justify-end gap-2 border-t border-border bg-card px-5 py-3">
               <Button type="button" variant="outline" onClick={() => setFormOpen(false)} disabled={submitting}>
                 Đóng
               </Button>
@@ -791,11 +1066,107 @@ export default function AdminActivitiesPage() {
                 </Button>
               )}
               <Button type="button" onClick={() => void handleSave(false)} disabled={submitting}>
-                {editingId ? "Lưu thay đổi" : "Đăng / Gửi duyệt"}
+                {submitting ? "Đang lưu..." : editingId ? "Lưu thay đổi" : "Đăng / Gửi duyệt"}
               </Button>
             </div>
-          </CardContent>
-        </Card>
+          </Card>
+        </div>
+      )}
+
+      {actionDialog && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="activity-action-modal-title"
+        >
+          <Card className="w-full max-w-md bg-card shadow-xl">
+            <CardHeader className="flex flex-row items-start justify-between gap-3 border-b border-border py-4">
+              <div>
+                <CardTitle id="activity-action-modal-title">
+                  {actionDialog.type === "cancel"
+                    ? "Xác nhận hủy hoạt động"
+                    : actionDialog.type === "reject"
+                      ? "Từ chối duyệt hoạt động"
+                      : "Xác nhận xóa hoạt động"}
+                </CardTitle>
+                <CardDescription className="mt-1">
+                  {actionDialog.activity.title}
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setActionDialog(null)}
+                disabled={actionSubmitting}
+                aria-label="Đóng"
+              >
+                <X className="size-4" />
+              </Button>
+            </CardHeader>
+            <CardContent className="space-y-4 p-5">
+              {actionError && (
+                <Alert variant="destructive">
+                  <AlertDescription>{actionError}</AlertDescription>
+                </Alert>
+              )}
+
+              {actionDialog.type === "delete" ? (
+                <p className="text-small text-muted-foreground">
+                  Bạn có chắc chắn muốn xóa vĩnh viễn hoạt động{" "}
+                  <span className="font-semibold text-foreground">&ldquo;{actionDialog.activity.title}&rdquo;</span>?
+                  Hành động này không thể hoàn tác.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  <Label htmlFor="action-reason-input">
+                    {actionDialog.type === "cancel"
+                      ? "Lý do hủy hoạt động (sẽ hủy tất cả đăng ký liên quan) *"
+                      : "Lý do từ chối hoạt động *"}
+                  </Label>
+                  <textarea
+                    id="action-reason-input"
+                    rows={3}
+                    value={actionReason}
+                    onChange={(e) => setActionReason(e.target.value)}
+                    placeholder={
+                      actionDialog.type === "cancel"
+                        ? "Ví dụ: Thay đổi kế hoạch do thời tiết xấu..."
+                        : "Ví dụ: Thiếu thông tin địa điểm / khung giờ..."
+                    }
+                    className="w-full rounded-md border border-input bg-card px-3 py-2 text-small text-foreground"
+                  />
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setActionDialog(null)}
+                  disabled={actionSubmitting}
+                >
+                  Đóng
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  onClick={() => void handleConfirmActionDialog()}
+                  disabled={actionSubmitting}
+                >
+                  {actionSubmitting
+                    ? "Đang xử lý..."
+                    : actionDialog.type === "cancel"
+                      ? "Xác nhận hủy"
+                      : actionDialog.type === "reject"
+                        ? "Xác nhận từ chối"
+                        : "Xác nhận xóa"}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       )}
 
       {/* Tabs & Search */}
@@ -909,12 +1280,7 @@ export default function AdminActivitiesPage() {
                               type="button"
                               size="sm"
                               variant="destructive"
-                              onClick={() => {
-                                const reason = window.prompt("Nhập lý do từ chối hoạt động:")
-                                if (reason?.trim()) {
-                                  void runAction(() => activityService.reject(item.id, reason.trim()), "Đã từ chối hoạt động.")
-                                }
-                              }}
+                              onClick={() => openActionDialog("reject", item)}
                               title="Từ chối"
                             >
                               <XCircle />
@@ -927,12 +1293,7 @@ export default function AdminActivitiesPage() {
                             type="button"
                             size="sm"
                             variant="outline"
-                            onClick={() => {
-                              const reason = window.prompt("Nhập lý do hủy hoạt động (sẽ hủy tất cả đăng ký liên quan):")
-                              if (reason?.trim()) {
-                                void runAction(() => activityService.cancel(item.id, reason.trim()), "Đã hủy hoạt động.")
-                              }
-                            }}
+                            onClick={() => openActionDialog("cancel", item)}
                             title="Hủy hoạt động"
                           >
                             <Ban />
@@ -950,11 +1311,7 @@ export default function AdminActivitiesPage() {
                                 ? "Không được phép xóa hoạt động đã kết thúc"
                                 : "Xóa hoạt động"
                             }
-                            onClick={() => {
-                              if (window.confirm(`Xác nhận xóa hoạt động "${item.title}"?`)) {
-                                void runAction(() => activityService.delete(item.id), "Đã xóa hoạt động.")
-                              }
-                            }}
+                            onClick={() => openActionDialog("delete", item)}
                           >
                             <Trash2 />
                           </Button>

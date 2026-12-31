@@ -30,7 +30,28 @@ const signalRLogger: signalR.ILogger = {
 class CtxhSignalRClient {
   private connection: signalR.HubConnection | null = null
   private startPromise: Promise<signalR.HubConnection | null> | null = null
+  private retryTimer: ReturnType<typeof setTimeout> | null = null
   private readonly joinedActivities = new Set<string>()
+
+  private async rejoinTrackedGroups(conn: signalR.HubConnection): Promise<void> {
+    if (conn.state !== signalR.HubConnectionState.Connected) return
+    for (const activityId of this.joinedActivities) {
+      try {
+        await conn.invoke("JoinActivityGroup", activityId)
+      } catch {
+        // Ignore transient rejoin error; next reconnect or user action will retry
+      }
+    }
+  }
+
+  private scheduleRetry(): void {
+    if (typeof window === "undefined" || this.retryTimer) return
+    if (!window.localStorage.getItem(ACCESS_TOKEN_KEY)) return
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null
+      void this.connect()
+    }, 3000)
+  }
 
   private ensureConnection(): signalR.HubConnection {
     if (this.connection) {
@@ -49,13 +70,11 @@ class CtxhSignalRClient {
       .build()
 
     conn.onreconnected(async () => {
-      for (const activityId of this.joinedActivities) {
-        try {
-          await conn.invoke("JoinActivityGroup", activityId)
-        } catch {
-          // Ignore transient rejoin error; next reconnect or user action will retry
-        }
-      }
+      await this.rejoinTrackedGroups(conn)
+    })
+
+    conn.onclose(() => {
+      this.scheduleRetry()
     })
 
     this.connection = conn
@@ -66,6 +85,11 @@ class CtxhSignalRClient {
     if (typeof window === "undefined") return null
     const token = window.localStorage.getItem(ACCESS_TOKEN_KEY)
     if (!token) return null
+
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer)
+      this.retryTimer = null
+    }
 
     const conn = this.ensureConnection()
     if (conn.state === signalR.HubConnectionState.Connected) {
@@ -80,9 +104,11 @@ class CtxhSignalRClient {
       try {
         if (conn.state === signalR.HubConnectionState.Disconnected) {
           await conn.start()
+          await this.rejoinTrackedGroups(conn)
         }
         return conn
       } catch {
+        this.scheduleRetry()
         return null
       } finally {
         this.startPromise = null
@@ -90,6 +116,21 @@ class CtxhSignalRClient {
     })()
 
     return this.startPromise
+  }
+
+  public async disconnect(): Promise<void> {
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer)
+      this.retryTimer = null
+    }
+    this.joinedActivities.clear()
+    if (this.connection && this.connection.state !== signalR.HubConnectionState.Disconnected) {
+      try {
+        await this.connection.stop()
+      } catch {
+        // Ignore stop errors
+      }
+    }
   }
 
   public async joinActivityGroup(activityId: string): Promise<void> {
@@ -120,6 +161,7 @@ class CtxhSignalRClient {
   public on<T>(eventName: string, handler: (payload: T) => void): () => void {
     const conn = this.ensureConnection()
     conn.on(eventName, handler)
+    void this.connect()
     return () => {
       conn.off(eventName, handler)
     }

@@ -14,6 +14,7 @@ import {
   XCircle,
 } from "lucide-react"
 import { ApiError } from "@/lib/api-client"
+import { signalRClient } from "@/lib/signalr-client"
 import { activityService, type ActivityWhitelistRule } from "@/services/activity-service"
 import {
   REGISTRATION_STATUS_LABELS,
@@ -52,6 +53,23 @@ export default function AdminActivityRegistrationsPage() {
   const [totalCount, setTotalCount] = React.useState(0)
   const [loading, setLoading] = React.useState(true)
   const [reloadTick, setReloadTick] = React.useState(0)
+
+  React.useEffect(() => {
+    if (!activityId) return
+    void signalRClient.joinActivityGroup(activityId)
+    const bumpIfMatch = (payload?: { activityId?: string }) => {
+      if (!payload?.activityId || payload.activityId === activityId) {
+        setReloadTick((t) => t + 1)
+      }
+    }
+    const offSlots = signalRClient.on<{ activityId?: string }>("ActivitySlotsUpdated", bumpIfMatch)
+    const offCancelled = signalRClient.on<{ activityId?: string }>("ActivityCancelled", bumpIfMatch)
+    return () => {
+      offSlots()
+      offCancelled()
+      void signalRClient.leaveActivityGroup(activityId)
+    }
+  }, [activityId])
   const [error, setError] = React.useState<string | null>(null)
   const [notice, setNotice] = React.useState<string | null>(null)
   const [exporting, setExporting] = React.useState(false)

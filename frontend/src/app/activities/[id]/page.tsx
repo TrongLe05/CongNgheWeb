@@ -13,6 +13,7 @@ import {
   Users,
 } from "lucide-react"
 import { ApiError } from "@/lib/api-client"
+import { signalRClient } from "@/lib/signalr-client"
 import {
   ACTIVITY_STATUS_LABELS,
   activityService,
@@ -21,6 +22,7 @@ import {
 import { PortalFooter } from "@/components/layout/portal-footer"
 import { PortalHeader } from "@/components/layout/portal-header"
 import { MapPicker } from "@/components/maps/map-picker"
+import { AttendanceButtonPanel } from "@/components/attendance/attendance-button-panel"
 import { RegistrationActionPanel } from "@/components/registrations/registration-action-panel"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -50,6 +52,32 @@ export default function ActivityDetailPage() {
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
   const [reloadTick, setReloadTick] = React.useState(0)
+
+  React.useEffect(() => {
+    if (!activityId) return
+    void signalRClient.joinActivityGroup(activityId)
+    const bumpIfMatch = (payload?: { activityId?: string }) => {
+      if (!payload?.activityId || payload.activityId === activityId) {
+        setReloadTick((t) => t + 1)
+      }
+    }
+    const offSlots = signalRClient.on<{ activityId?: string }>("ActivitySlotsUpdated", bumpIfMatch)
+    const offCancelled = signalRClient.on<{ activityId?: string }>("ActivityCancelled", bumpIfMatch)
+    const offChanged = signalRClient.on<{ activityId?: string }>("ActivitiesChanged", bumpIfMatch)
+    const offPromoted = signalRClient.on<{ activityId?: string }>("WaitlistPromoted", bumpIfMatch)
+    const offRemoved = signalRClient.on<{ activityId?: string }>("RegistrationRemoved", bumpIfMatch)
+    const offReviewed = signalRClient.on<{ activityId?: string }>("CancelRequestReviewed", bumpIfMatch)
+
+    return () => {
+      offSlots()
+      offCancelled()
+      offChanged()
+      offPromoted()
+      offRemoved()
+      offReviewed()
+      void signalRClient.leaveActivityGroup(activityId)
+    }
+  }, [activityId])
 
   React.useEffect(() => {
     if (!activityId) return
@@ -248,15 +276,10 @@ export default function ActivityDetailPage() {
               </div>
 
               <div data-slot="attendance-panel">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Điểm danh GPS</CardTitle>
-                    <CardDescription>Phạm vi hợp lệ: {activity.geofenceRadiusMeters}m</CardDescription>
-                  </CardHeader>
-                  <CardContent className="text-small text-muted-foreground">
-                    Chức năng điểm danh GPS và gửi minh chứng sẽ hiển thị khi Ban tổ chức mở phiên điểm danh.
-                  </CardContent>
-                </Card>
+                <AttendanceButtonPanel
+                  activityId={activity.id}
+                  activityTitle={activity.title}
+                />
               </div>
             </div>
           </div>

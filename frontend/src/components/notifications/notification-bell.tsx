@@ -54,18 +54,14 @@ export function NotificationBell({ tone = "light" }: { tone?: "light" | "navy" }
 
     void init()
 
-    let unsubscribe: (() => void) | undefined
-    void signalRClient.connect().then(() => {
-      if (cancelled) return
-      unsubscribe = signalRClient.on<NotificationItem>("NotificationReceived", (incoming) => {
-        setItems((prev) => [incoming, ...prev.filter((i) => i.id !== incoming.id)].slice(0, 20))
-        setUnreadCount((prev) => prev + 1)
-      })
+    const unsubscribe = signalRClient.on<NotificationItem>("NotificationReceived", (incoming) => {
+      setItems((prev) => [incoming, ...prev.filter((i) => i.id !== incoming.id)].slice(0, 20))
+      setUnreadCount((prev) => prev + 1)
     })
 
     return () => {
       cancelled = true
-      unsubscribe?.()
+      unsubscribe()
     }
   }, [isAuthenticated])
 
