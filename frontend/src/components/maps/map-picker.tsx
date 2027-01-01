@@ -3,27 +3,34 @@
 import * as React from "react"
 import type * as LeafletNS from "leaflet"
 import "leaflet/dist/leaflet.css"
-import { Crosshair, MapPin, Navigation, School } from "lucide-react"
+import { Crosshair, Navigation } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+
+export interface MapCheckInPoint {
+  latitude: number
+  longitude: number
+  label?: string
+}
 
 export interface MapPickerProps {
   latitude: number
   longitude: number
   radiusMeters: number
+  checkInPoint?: MapCheckInPoint | null
   readOnly?: boolean
   heightClassName?: string
   onChange?: (next: { latitude: number; longitude: number; radiusMeters: number }) => void
 }
 
-const DTHU_COORDS = { latitude: 10.456789, longitude: 105.634567 }
 const RADIUS_PRESETS = [50, 100, 200, 500] as const
 
 export function MapPicker({
   latitude,
   longitude,
   radiusMeters,
+  checkInPoint = null,
   readOnly = false,
   heightClassName = "h-72",
   onChange,
@@ -32,6 +39,9 @@ export function MapPicker({
   const mapRef = React.useRef<LeafletNS.Map | null>(null)
   const markerRef = React.useRef<LeafletNS.Marker | null>(null)
   const circleRef = React.useRef<LeafletNS.Circle | null>(null)
+  const checkInMarkerRef = React.useRef<LeafletNS.Marker | null>(null)
+  const checkInLineRef = React.useRef<LeafletNS.Polyline | null>(null)
+  const leafletRef = React.useRef<typeof LeafletNS | null>(null)
   const onChangeRef = React.useRef(onChange)
   const radiusRef = React.useRef(radiusMeters)
 
@@ -116,10 +126,46 @@ export function MapPicker({
       mapRef.current = map
       markerRef.current = marker
       circleRef.current = circle
+      leafletRef.current = L
+
+      if (checkInPoint) {
+        const studentPos: [number, number] = [checkInPoint.latitude, checkInPoint.longitude]
+        const studentPinIcon = L.divIcon({
+          className: "ctxh-checkin-pin",
+          html: `<div style="width:26px;height:26px;border-radius:9999px;background:#dc2626;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(16,28,44,0.4);display:flex;align-items:center;justify-content:center;"><div style="width:7px;height:7px;border-radius:9999px;background:#ffffff;"></div></div>`,
+          iconSize: [26, 26],
+          iconAnchor: [13, 13],
+        })
+        const studentMarker = L.marker(studentPos, {
+          icon: studentPinIcon,
+          draggable: false,
+          title: checkInPoint.label || "Vị trí sinh viên điểm danh",
+        })
+          .bindTooltip(checkInPoint.label || "Vị trí SV điểm danh", { direction: "top", offset: [0, -12] })
+          .addTo(map)
+        const line = L.polyline([center, studentPos], {
+          color: "#dc2626",
+          weight: 2,
+          dashArray: "6 6",
+          opacity: 0.85,
+        }).addTo(map)
+
+        checkInMarkerRef.current = studentMarker
+        checkInLineRef.current = line
+
+        const bounds = circle.getBounds().extend(studentPos)
+        map.fitBounds(bounds, { padding: [36, 36], maxZoom: 18 })
+      }
 
       // Ensure tiles render properly when mounted inside a modal/drawer
       resizeTimer = window.setTimeout(() => {
-        if (!cancelled) map.invalidateSize()
+        if (!cancelled) {
+          map.invalidateSize()
+          if (checkInPoint && circleRef.current) {
+            const bounds = circleRef.current.getBounds().extend([checkInPoint.latitude, checkInPoint.longitude])
+            map.fitBounds(bounds, { padding: [36, 36], maxZoom: 18 })
+          }
+        }
       }, 150)
     }
 
@@ -132,6 +178,9 @@ export function MapPicker({
       mapRef.current = null
       markerRef.current = null
       circleRef.current = null
+      checkInMarkerRef.current = null
+      checkInLineRef.current = null
+      leafletRef.current = null
     }
     // Initialize map once per readOnly mode; coordinate & radius updates sync in effect below
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -141,14 +190,55 @@ export function MapPicker({
     const map = mapRef.current
     const marker = markerRef.current
     const circle = circleRef.current
+    const L = leafletRef.current
     if (!map || !marker || !circle) return
 
     const pos: [number, number] = [latitude, longitude]
     marker.setLatLng(pos)
     circle.setLatLng(pos)
     circle.setRadius(Math.max(10, radiusMeters))
-    map.panTo(pos, { animate: true, duration: 0.25 })
-  }, [latitude, longitude, radiusMeters])
+
+    if (checkInPoint && L) {
+      const studentPos: [number, number] = [checkInPoint.latitude, checkInPoint.longitude]
+      if (checkInMarkerRef.current) {
+        checkInMarkerRef.current.setLatLng(studentPos)
+      } else {
+        const studentPinIcon = L.divIcon({
+          className: "ctxh-checkin-pin",
+          html: `<div style="width:26px;height:26px;border-radius:9999px;background:#dc2626;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(16,28,44,0.4);display:flex;align-items:center;justify-content:center;"><div style="width:7px;height:7px;border-radius:9999px;background:#ffffff;"></div></div>`,
+          iconSize: [26, 26],
+          iconAnchor: [13, 13],
+        })
+        checkInMarkerRef.current = L.marker(studentPos, {
+          icon: studentPinIcon,
+          draggable: false,
+          title: checkInPoint.label || "Vị trí sinh viên điểm danh",
+        })
+          .bindTooltip(checkInPoint.label || "Vị trí SV điểm danh", { direction: "top", offset: [0, -12] })
+          .addTo(map)
+      }
+
+      if (checkInLineRef.current) {
+        checkInLineRef.current.setLatLngs([pos, studentPos])
+      } else {
+        checkInLineRef.current = L.polyline([pos, studentPos], {
+          color: "#dc2626",
+          weight: 2,
+          dashArray: "6 6",
+          opacity: 0.85,
+        }).addTo(map)
+      }
+
+      const bounds = circle.getBounds().extend(studentPos)
+      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 18 })
+    } else {
+      checkInMarkerRef.current?.remove()
+      checkInMarkerRef.current = null
+      checkInLineRef.current?.remove()
+      checkInLineRef.current = null
+      map.panTo(pos, { animate: true, duration: 0.25 })
+    }
+  }, [latitude, longitude, radiusMeters, checkInPoint])
 
   const handleManualChange = (field: "latitude" | "longitude" | "radiusMeters", raw: string) => {
     if (readOnly || !onChange) return
@@ -205,22 +295,6 @@ export function MapPicker({
                 <Crosshair className="size-3.5" />
                 {locating ? "Đang định vị..." : "Vị trí hiện tại"}
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() =>
-                  onChange?.({
-                    latitude: DTHU_COORDS.latitude,
-                    longitude: DTHU_COORDS.longitude,
-                    radiusMeters,
-                  })
-                }
-                className="h-7 px-2 text-caption"
-              >
-                <School className="size-3.5" />
-                ĐH Đồng Tháp
-              </Button>
             </div>
           </div>
         )}
@@ -230,21 +304,31 @@ export function MapPicker({
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/30 px-3.5 py-2 text-small text-muted-foreground">
           <div className="flex flex-wrap items-center gap-4">
             <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-              <MapPin className="size-4 text-primary" />
-              Tọa độ: {latitude.toFixed(6)}, {longitude.toFixed(6)}
+              <span className="inline-block size-2.5 rounded-full bg-primary" />
+              Địa điểm: {latitude.toFixed(6)}, {longitude.toFixed(6)}
             </span>
             <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
               <Navigation className="size-4 text-primary" />
-              Bán kính điểm danh: {radiusMeters} m
+              Vùng hợp lệ: {radiusMeters} m
             </span>
+            {checkInPoint && (
+              <span className="inline-flex items-center gap-1.5 font-medium text-destructive">
+                <span className="inline-block size-2.5 rounded-full bg-destructive" />
+                {checkInPoint.label || "Vị trí SV"}: {checkInPoint.latitude.toFixed(6)}, {checkInPoint.longitude.toFixed(6)}
+              </span>
+            )}
           </div>
           <a
-            href={`https://www.google.com/maps?q=${encodeURIComponent(`${latitude},${longitude}`)}`}
+            href={
+              checkInPoint
+                ? `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(`${checkInPoint.latitude},${checkInPoint.longitude}`)}&destination=${encodeURIComponent(`${latitude},${longitude}`)}`
+                : `https://www.google.com/maps?q=${encodeURIComponent(`${latitude},${longitude}`)}`
+            }
             target="_blank"
             rel="noopener noreferrer"
             className="text-caption font-medium text-primary hover:underline"
           >
-            Mở trên Google Maps
+            {checkInPoint ? "Xem đường đi trên Google Maps" : "Mở trên Google Maps"}
           </a>
         </div>
       </div>

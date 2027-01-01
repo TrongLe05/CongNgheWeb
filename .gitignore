@@ -150,3 +150,13 @@ next-env.d.ts.bak
 ## ====================================================================
 docker-compose.override.yml
 .docker/
+
+## ====================================================================
+## Workspace Input / Output (Local working files, reports, test data)
+## ====================================================================
+In_put/*
+!In_put/README.md
+Out_put/*
+!Out_put/README.md
+in-put/
+out-put/

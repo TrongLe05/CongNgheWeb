@@ -152,6 +152,39 @@ public class FilesControllerTests : IClassFixture<WebApplicationFactory<Program>
     }
 
     [Fact]
+    public async Task Upload_CreatorToCoversBeforeActivitySaved_Returns201Created()
+    {
+        var creatorId = Guid.NewGuid();
+        var draftActivityId = Guid.NewGuid();
+        var snapshot = new UserAccessSnapshot(
+            creatorId, false, false, false,
+            new HashSet<string>(["ORGANIZER"]),
+            new HashSet<string>(["activities.create"]),
+            new HashSet<Guid>(),
+            false);
+
+        var activityRepoMock = new Mock<IActivityRepository>();
+        activityRepoMock.Setup(r => r.GetByIdWithDetailsAsync(draftActivityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Activity?)null);
+
+        using var factory = CreateFactoryWithSnapshot(snapshot, activityRepoMock: activityRepoMock);
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateJwt(factory, creatorId));
+
+        using var content = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(CreateValidPngBytes());
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        content.Add(fileContent, "file", "draft-cover.png");
+        content.Add(new StringContent("covers"), "folder");
+        content.Add(new StringContent(draftActivityId.ToString()), "activityId");
+
+        var response = await client.PostAsync("/api/v1/files/upload", content);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
     public async Task SignedUrl_StudentAccessingOtherStudentEvidence_Returns403Forbidden()
     {
         var studentA = Guid.NewGuid();

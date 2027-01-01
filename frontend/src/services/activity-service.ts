@@ -107,7 +107,9 @@ export interface CreateActivityPayload {
 export type UpdateActivityPayload = Omit<CreateActivityPayload, "isDraft">
 
 export interface FileUploadResult {
-  path: string
+  bucket?: string
+  objectPath?: string
+  path?: string
   publicUrl?: string | null
   contentType?: string
   sizeBytes?: number

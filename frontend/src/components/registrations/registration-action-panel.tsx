@@ -128,7 +128,10 @@ export function RegistrationActionPanel({ activity, onUpdated }: RegistrationAct
     setError(null)
     try {
       const uploaded = await registrationService.uploadEvidence(file, activity.id)
-      setEvidenceUrls((prev) => [...prev, uploaded.path])
+      const uploadedPath = uploaded.objectPath || uploaded.path || uploaded.publicUrl
+      if (uploadedPath) {
+        setEvidenceUrls((prev) => [...prev, uploadedPath])
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Tải minh chứng thất bại.")
     } finally {

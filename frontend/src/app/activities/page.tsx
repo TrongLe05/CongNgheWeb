@@ -28,6 +28,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { SignedImage } from "@/components/ui/signed-image"
 import { FilterField, FilterToggle, PageHead } from "@/components/ui/page-chrome"
 
 function getStatusVariant(status: ActivityStatus): "default" | "secondary" | "destructive" | "warning" | "success" | "info" | "outline" {
@@ -338,11 +339,15 @@ export default function ActivitiesPage() {
                   <Card key={activity.id} className="flex flex-col overflow-hidden">
                     {activity.coverImageUrl ? (
                       <div className="h-36 w-full border-b border-border bg-muted flex items-center justify-center overflow-hidden">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={activity.coverImageUrl}
+                        <SignedImage
+                          path={activity.coverImageUrl}
                           alt={activity.title}
                           className="h-full w-full object-cover"
+                          fallback={
+                            <div className="flex h-full w-full items-center justify-center bg-secondary text-caption font-medium text-muted-foreground">
+                              {activity.categoryName || "Hoạt động CTXH"}
+                            </div>
+                          }
                         />
                       </div>
                     ) : (
