@@ -3,15 +3,14 @@ name: Continuous Integration (CI)
 on:
   push:
     branches:
-      - main
-      - develop
+      - '**'
   pull_request:
     branches:
       - main
       - develop
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -65,7 +64,65 @@ jobs:
 
       - name: Run Tests
         if: steps.check_backend.outputs.backend_exists == 'true'
-        run: dotnet test backend --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage"
+        run: >
+          dotnet test backend
+          --no-build
+          --configuration Release
+          --verbosity normal
+          --logger "trx"
+          --results-directory backend/TestResults
+          --collect:"XPlat Code Coverage"
+
+      - name: Generate Backend Test Summary
+        if: always() && steps.check_backend.outputs.backend_exists == 'true'
+        shell: bash
+        run: |
+          mkdir -p backend/TestResults
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET, os
+
+          trx_files = sorted(glob.glob("backend/TestResults/**/*.trx", recursive=True))
+          lines = ["## 🧪 Backend CI (.NET 10) — Test Summary", "", "| Test Suite | Total | Passed | Failed | Skipped |", "| :--- | :---: | :---: | :---: | :---: |"]
+          total_all = passed_all = failed_all = skipped_all = 0
+
+          for f in trx_files:
+              tree = ET.parse(f)
+              root = tree.getroot()
+              ns = {"t": root.tag.split("}")[0].strip("{")} if "}" in root.tag else {}
+              counters = root.find(".//t:Counters", ns) if ns else root.find(".//Counters")
+              if counters is None:
+                  continue
+              total = int(counters.attrib.get("total", 0))
+              passed = int(counters.attrib.get("passed", 0))
+              failed = int(counters.attrib.get("failed", 0))
+              skipped = total - passed - failed
+              total_all += total
+              passed_all += passed
+              failed_all += failed
+              skipped_all += skipped
+              name = os.path.basename(f)
+              lines.append(f"| `{name}` | {total} | ✅ {passed} | ❌ {failed} | ⏭️ {skipped} |")
+
+          lines.append(f"| **Tổng cộng** | **{total_all}** | **✅ {passed_all}** | **❌ {failed_all}** | **⏭️ {skipped_all}** |")
+          summary = "\n".join(lines) + "\n"
+
+          with open("backend/TestResults/backend-summary.md", "w", encoding="utf-8") as out:
+              out.write(summary)
+
+          step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if step_summary:
+              with open(step_summary, "a", encoding="utf-8") as sf:
+                  sf.write(summary)
+          PY
+
+      - name: Upload Backend Test & Coverage Artifacts
+        if: always() && steps.check_backend.outputs.backend_exists == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-and-coverage-results
+          path: backend/TestResults/**
+          retention-days: 14
+          if-no-files-found: warn
 
   # ====================================================================
   # FRONTEND CI (Next.js)
@@ -86,7 +143,7 @@ jobs:
         id: check_frontend
         shell: bash
         run: |
-          if [ -f "frontend/package.json" ]; then
+          if [ -f "package.json" ]; then
             echo "frontend_exists=true" >> $GITHUB_OUTPUT
             echo "✅ frontend/package.json found."
           else
@@ -105,7 +162,7 @@ jobs:
         run: |
           if [ -f "pnpm-lock.yaml" ]; then
             corepack enable
-            corepack prepare pnpm@latest --activate
+            corepack prepare pnpm@12.18.0 --activate
           fi
 
       - name: Install Dependencies
@@ -121,30 +178,63 @@ jobs:
 
       - name: Check Linting
         if: steps.check_frontend.outputs.frontend_exists == 'true'
+        shell: bash
         run: |
+          mkdir -p ci-artifacts
           if [ -f "pnpm-lock.yaml" ]; then
-            pnpm run lint --if-present
+            pnpm --if-present run lint 2>&1 | tee ci-artifacts/eslint.log
           else
-            npm run lint --if-present
+            npm run lint --if-present 2>&1 | tee ci-artifacts/eslint.log
           fi
 
       - name: Run Tests
         if: steps.check_frontend.outputs.frontend_exists == 'true'
         run: |
           if [ -f "pnpm-lock.yaml" ]; then
-            pnpm test --if-present
+            pnpm --if-present test
           else
             npm test --if-present
           fi
 
       - name: Build Next.js Application
         if: steps.check_frontend.outputs.frontend_exists == 'true'
+        shell: bash
         env:
           NEXT_PUBLIC_API_URL: http://localhost:5000/api/v1
           NODE_ENV: production
         run: |
+          mkdir -p ci-artifacts
           if [ -f "pnpm-lock.yaml" ]; then
-            pnpm run build
+            pnpm run build 2>&1 | tee ci-artifacts/next-build.log
           else
-            npm run build
+            npm run build 2>&1 | tee ci-artifacts/next-build.log
           fi
+
+      - name: Generate Frontend Build Summary
+        if: always() && steps.check_frontend.outputs.frontend_exists == 'true'
+        shell: bash
+        run: |
+          mkdir -p ci-artifacts
+          {
+            echo "## 🎨 Frontend CI (Next.js) — Build & Lint Summary"
+            echo ""
+            echo "- **Branch / Ref:** \`${GITHUB_REF_NAME}\`"
+            echo "- **Commit:** \`${GITHUB_SHA::7}\`"
+            echo ""
+            if [ -f ci-artifacts/next-build.log ]; then
+              echo "### Next.js Build Output (tail)"
+              echo '```text'
+              tail -n 40 ci-artifacts/next-build.log
+              echo '```'
+            fi
+          } > ci-artifacts/frontend-summary.md
+          cat ci-artifacts/frontend-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Frontend Build Report Artifact
+        if: always() && steps.check_frontend.outputs.frontend_exists == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-build-report
+          path: frontend/ci-artifacts/**
+          retention-days: 14
+          if-no-files-found: warn

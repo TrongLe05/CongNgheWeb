@@ -1,0 +1,74 @@
+#!/usr/bin/env sh
+set -eu
+
+echo "🔍 [pre-push] Đang kiểm tra các thay đổi trước khi push..."
+
+# Xác định tập file thay đổi giữa nhánh hiện tại và nhánh gốc/upstream
+BASE_REF=""
+if git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then
+  BASE_REF='@{u}'
+elif git rev-parse --verify origin/develop >/dev/null 2>&1; then
+  BASE_REF="$(git merge-base HEAD origin/develop)"
+elif git rev-parse --verify origin/main >/dev/null 2>&1; then
+  BASE_REF="$(git merge-base HEAD origin/main)"
+elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+  BASE_REF="HEAD~1"
+fi
+
+if [ -n "$BASE_REF" ]; then
+  CHANGED_FILES="$(git diff --name-only "$BASE_REF"...HEAD 2>/dev/null || git diff --name-only "$BASE_REF" HEAD)"
+else
+  CHANGED_FILES="$(git diff-tree --no-commit-id --name-only -r HEAD)"
+fi
+
+if [ -z "$CHANGED_FILES" ]; then
+  echo "✅ [pre-push] Không có commit mới nào cần kiểm tra."
+  exit 0
+fi
+
+BACKEND_CHANGED=0
+FRONTEND_CHANGED=0
+
+if printf '%s\n' "$CHANGED_FILES" | grep -q '^backend/'; then
+  BACKEND_CHANGED=1
+fi
+
+if printf '%s\n' "$CHANGED_FILES" | grep -q '^frontend/'; then
+  FRONTEND_CHANGED=1
+fi
+
+if [ "$BACKEND_CHANGED" -eq 0 ] && [ "$FRONTEND_CHANGED" -eq 0 ]; then
+  echo "ℹ️ [pre-push] Chỉ thay đổi tài liệu/cấu hình ngoài backend/ & frontend/ — bỏ qua build/test cục bộ."
+  exit 0
+fi
+
+if [ "$BACKEND_CHANGED" -eq 1 ]; then
+  echo "⚙️ [pre-push] Phát hiện thay đổi trong backend/ — chạy dotnet build & dotnet test..."
+  if ! command -v dotnet >/dev/null 2>&1; then
+    echo "❌ [pre-push] Không tìm thấy 'dotnet' trong PATH. Vui lòng cài .NET 10 SDK."
+    exit 1
+  fi
+  dotnet build backend --configuration Release
+  dotnet test backend --no-build --configuration Release --verbosity minimal
+  echo "✅ [pre-push] Backend build & test PASS."
+fi
+
+if [ "$FRONTEND_CHANGED" -eq 1 ]; then
+  echo "⚙️ [pre-push] Phát hiện thay đổi trong frontend/ — chạy pnpm lint & typecheck..."
+  if ! command -v pnpm >/dev/null 2>&1; then
+    echo "❌ [pre-push] Không tìm thấy 'pnpm' trong PATH. Vui lòng cài pnpm@12.18.0."
+    exit 1
+  fi
+  if [ ! -d "frontend/node_modules" ]; then
+    echo "❌ [pre-push] Chưa cài dependencies cho frontend/. Hãy chạy: cd frontend && pnpm install"
+    exit 1
+  fi
+  (
+    cd frontend
+    pnpm run lint
+    pnpm exec tsc --noEmit
+  )
+  echo "✅ [pre-push] Frontend lint & typecheck PASS."
+fi
+
+echo "🎉 [pre-push] Tất cả kiểm tra cục bộ đều PASS. Tiến hành push!"

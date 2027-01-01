@@ -1,0 +1,48 @@
+services:
+  - type: web
+    name: congngheweb-ctxh-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    region: singapore
+    branch: develop
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ConnectionStrings__DefaultConnection
+        sync: false
+      - key: Supabase__Url
+        sync: false
+      - key: Supabase__ServiceRoleKey
+        sync: false
+      - key: Supabase__StorageBucket
+        value: ctxh-storage
+      - key: Jwt__Secret
+        sync: false
+      - key: Jwt__Issuer
+        value: CongNgheWeb.API
+      - key: Jwt__Audience
+        value: CongNgheWeb.Client
+      - key: Jwt__AccessTokenExpiryMinutes
+        value: "120"
+      - key: Jwt__RefreshTokenExpiryDays
+        value: "7"
+      - key: Smtp__Host
+        value: smtp.gmail.com
+      - key: Smtp__Port
+        value: "587"
+      - key: Smtp__Username
+        sync: false
+      - key: Smtp__Password
+        sync: false
+      - key: Smtp__FromName
+        value: Quan ly hoat dong CTXH
+      - key: Smtp__FromEmail
+        sync: false
+      - key: ActivityLifecycle__ArchiveAfterDays
+        value: "30"
+      - key: Cors__AllowedOrigins
+        sync: false
