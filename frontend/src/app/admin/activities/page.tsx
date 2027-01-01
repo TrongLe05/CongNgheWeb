@@ -34,6 +34,11 @@ import {
   type Faculty,
   type Semester,
 } from "@/services/catalog-service"
+import {
+  userService,
+  type LookupRole,
+  type UserListItem,
+} from "@/services/user-service"
 import { MapPicker } from "@/components/maps/map-picker"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -42,7 +47,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { DateRangePicker, type DateRange } from "@/components/ui/date-picker"
 import { FileUpload, type FileUploadItem } from "@/components/ui/file-upload"
 import { PageHead } from "@/components/ui/page-chrome"
-import { TimePicker } from "@/components/ui/time-picker"
+import { DateTimePicker, TimePicker } from "@/components/ui/time-picker"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
@@ -133,6 +138,8 @@ export default function AdminActivitiesPage() {
   const [faculties, setFaculties] = React.useState<Faculty[]>([])
   const [cohorts, setCohorts] = React.useState<Cohort[]>([])
   const [classes, setClasses] = React.useState<ClassRoom[]>([])
+  const [roles, setRoles] = React.useState<LookupRole[]>([])
+  const [users, setUsers] = React.useState<UserListItem[]>([])
   const [semesters, setSemesters] = React.useState<Semester[]>([])
   const [categories, setCategories] = React.useState<ActivityCategory[]>([])
 
@@ -143,6 +150,7 @@ export default function AdminActivitiesPage() {
   const [submitting, setSubmitting] = React.useState(false)
   const [uploadingCover, setUploadingCover] = React.useState(false)
   const [coverFiles, setCoverFiles] = React.useState<FileUploadItem[]>([])
+  const [coverPreviewUrl, setCoverPreviewUrl] = React.useState<string | null>(null)
 
   const [actionDialog, setActionDialog] = React.useState<{
     type: "cancel" | "reject" | "delete"
@@ -157,12 +165,16 @@ export default function AdminActivitiesPage() {
       catalogService.getFaculties({ page: 1, pageSize: 100 }).catch(() => null),
       catalogService.getCohorts({ page: 1, pageSize: 100 }).catch(() => null),
       catalogService.getClasses({ page: 1, pageSize: 200 }).catch(() => null),
+      userService.getLookupRoles().catch(() => null),
+      userService.getUsers({ page: 1, pageSize: 100 }).catch(() => null),
       catalogService.getSemesters({ page: 1, pageSize: 100 }).catch(() => null),
       catalogService.getActivityCategories({ page: 1, pageSize: 100 }).catch(() => null),
-    ]).then(([fRes, coRes, clRes, sRes, cRes]) => {
+    ]).then(([fRes, coRes, clRes, rRes, uRes, sRes, cRes]) => {
       if (fRes) setFaculties(fRes.items)
       if (coRes) setCohorts(coRes.items)
       if (clRes) setClasses(clRes.items)
+      if (rRes) setRoles(rRes.items)
+      if (uRes) setUsers(uRes.items)
       if (sRes) setSemesters(sRes.items)
       if (cRes) setCategories(cRes.items)
     })
@@ -217,6 +229,7 @@ export default function AdminActivitiesPage() {
     setEditingId(null)
     setForm(createEmptyForm(semesters[0]?.id ?? "", categories[0]?.id ?? ""))
     setCoverFiles([])
+    setCoverPreviewUrl(null)
     setFormError(null)
     setFormOpen(true)
     setError(null)
@@ -241,6 +254,7 @@ export default function AdminActivitiesPage() {
 
       setEditingId(detail.id)
       setCoverFiles([])
+      setCoverPreviewUrl(detail.coverImageUrl && /^https?:\/\//i.test(detail.coverImageUrl) ? detail.coverImageUrl : null)
       setForm({
         title: detail.title,
         description: detail.description ?? "",
@@ -316,6 +330,16 @@ export default function AdminActivitiesPage() {
     setFormError(null)
     setCoverFiles([{ ...item, progress: 25 }])
 
+    if (item.file.type.startsWith("image/")) {
+      const reader = new FileReader()
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          setCoverPreviewUrl(reader.result)
+        }
+      }
+      reader.readAsDataURL(item.file)
+    }
+
     const progressTimer = window.setInterval(() => {
       setCoverFiles((prev) =>
         prev.map((f) =>
@@ -331,8 +355,9 @@ export default function AdminActivitiesPage() {
         editingId ||
         (typeof crypto !== "undefined" ? crypto.randomUUID() : "00000000-0000-0000-0000-000000000001")
       const uploaded = await activityService.uploadCover(item.file, targetId)
-      setForm((prev) => ({ ...prev, coverImageUrl: uploaded.publicUrl || uploaded.path }))
-      setCoverFiles([{ ...item, progress: 100 }])
+      const uploadedPath = uploaded.objectPath || uploaded.publicUrl || uploaded.path || ""
+      setForm((prev) => ({ ...prev, coverImageUrl: uploadedPath }))
+      setCoverFiles([{ ...item, progress: undefined }])
       setNotice("Đã tải ảnh bìa lên thành công.")
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "Tải ảnh bìa thất bại."
@@ -360,11 +385,11 @@ export default function AdminActivitiesPage() {
             : { type: "CLASS" as const, classCodes: rawValues }
 
     return {
-      title: form.title.trim(),
-      description: form.description.trim() || null,
-      coverImageUrl: form.coverImageUrl.trim() || null,
+      title: (form.title ?? "").trim(),
+      description: (form.description ?? "").trim() || null,
+      coverImageUrl: (form.coverImageUrl ?? "").trim() || null,
       facultyId: form.facultyId || null,
-      organizerUnitName: form.organizerUnitName.trim() || null,
+      organizerUnitName: (form.organizerUnitName ?? "").trim() || null,
       semesterId: form.semesterId,
       categoryId: form.categoryId,
       locationName: form.locationName.trim(),
@@ -776,6 +801,7 @@ export default function AdminActivitiesPage() {
                   onValueChange={(next) => {
                     setCoverFiles(next)
                     if (next.length === 0) {
+                      setCoverPreviewUrl(null)
                       setForm((prev) => ({ ...prev, coverImageUrl: "" }))
                     }
                   }}
@@ -788,9 +814,21 @@ export default function AdminActivitiesPage() {
                   title="Kéo thả ảnh bìa vào đây hoặc"
                   actionLabel="chọn từ máy tính"
                 />
-                {form.coverImageUrl && coverFiles.length === 0 && (
-                  <p className="text-caption text-muted-foreground">
-                    Đã có ảnh bìa hiện tại — tải tệp mới nếu bạn muốn thay thế.
+                {coverPreviewUrl && (
+                  <div className="overflow-hidden rounded-lg border border-border bg-muted">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={coverPreviewUrl}
+                      alt="Xem trước ảnh bìa hoạt động"
+                      className="h-44 w-full object-cover"
+                    />
+                  </div>
+                )}
+                {form.coverImageUrl && !uploadingCover && (
+                  <p className="text-caption text-emerald-700 font-medium">
+                    {coverFiles.length > 0
+                      ? "Đã tải ảnh bìa lên thành công — sẵn sàng lưu/đăng hoạt động."
+                      : "Đã có ảnh bìa hiện tại — tải tệp mới nếu bạn muốn thay thế."}
                   </p>
                 )}
               </div>
@@ -807,6 +845,22 @@ export default function AdminActivitiesPage() {
                   value={form.locationName}
                   onChange={(e) => setForm((p) => ({ ...p, locationName: e.target.value }))}
                   placeholder="Sân chính Khu A — Trường ĐH Đồng Tháp"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <Label htmlFor="act-location-search" className="text-muted-foreground">
+                    Tìm kiếm địa điểm
+                  </Label>
+                  <Badge variant="secondary">Coming soon</Badge>
+                </div>
+                <Input
+                  id="act-location-search"
+                  value=""
+                  disabled
+                  readOnly
+                  placeholder="Coming soon — Tìm kiếm địa điểm trực tiếp trên bản đồ"
+                  className="cursor-not-allowed bg-secondary text-muted-foreground"
                 />
               </div>
               <MapPicker
@@ -967,92 +1021,152 @@ export default function AdminActivitiesPage() {
                 </Button>
               </div>
 
-              {form.whitelists.map((rule, index) => (
-                <div key={index} className="grid grid-cols-1 gap-2 rounded-md border border-border p-3 md:grid-cols-6">
-                  <select
-                    value={rule.ruleType}
-                    onChange={(e) =>
-                      setForm((p) => {
-                        const next = [...p.whitelists]
-                        next[index] = { ...next[index], ruleType: e.target.value as ActivityWhitelistRule["ruleType"] }
-                        return { ...p, whitelists: next }
-                      })
-                    }
-                    className="h-9 rounded-md border border-input bg-card px-2 text-small"
-                  >
-                    <option value="COHORT">COHORT</option>
-                    <option value="FACULTY">FACULTY</option>
-                    <option value="ROLE">ROLE</option>
-                    <option value="USER">USER</option>
-                  </select>
-                  <Input
-                    value={rule.targetValue}
-                    placeholder="Giá trị (vd: K23)"
-                    onChange={(e) =>
-                      setForm((p) => {
-                        const next = [...p.whitelists]
-                        next[index] = { ...next[index], targetValue: e.target.value }
-                        return { ...p, whitelists: next }
-                      })
-                    }
-                  />
-                  <Input
-                    type="datetime-local"
-                    value={rule.earlyAccessStartAt ?? ""}
-                    onChange={(e) =>
-                      setForm((p) => {
-                        const next = [...p.whitelists]
-                        next[index] = { ...next[index], earlyAccessStartAt: e.target.value }
-                        return { ...p, whitelists: next }
-                      })
-                    }
-                  />
-                  <label className="flex items-center gap-1.5 text-caption">
-                    <input
-                      type="checkbox"
-                      checked={rule.isSeparateQuota}
-                      onChange={(e) =>
-                        setForm((p) => {
-                          const next = [...p.whitelists]
-                          next[index] = { ...next[index], isSeparateQuota: e.target.checked }
-                          return { ...p, whitelists: next }
-                        })
-                      }
-                    />
-                    Suất riêng
-                  </label>
-                  <Input
-                    type="number"
-                    min={1}
-                    disabled={!rule.isSeparateQuota}
-                    value={rule.separateQuotaLimit ?? ""}
-                    placeholder="Giới hạn suất"
-                    onChange={(e) =>
-                      setForm((p) => {
-                        const next = [...p.whitelists]
-                        next[index] = {
-                          ...next[index],
-                          separateQuotaLimit: e.target.value ? Number(e.target.value) : null,
+              {form.whitelists.map((rule, index) => {
+                const whitelistOptions: { value: string; label: string }[] =
+                  rule.ruleType === "COHORT"
+                    ? cohorts.map((c) => ({ value: c.code, label: `${c.code} — ${c.name}` }))
+                    : rule.ruleType === "FACULTY"
+                      ? faculties.map((f) => ({ value: f.id, label: `${f.name} (${f.code})` }))
+                      : rule.ruleType === "ROLE"
+                        ? roles.map((r) => ({ value: r.code, label: `${r.name} (${r.code})` }))
+                        : users.map((u) => ({
+                            value: u.id,
+                            label: `${u.fullName}${u.studentCode ? ` (${u.studentCode})` : ` (${u.email})`}`,
+                          }))
+
+                const earlyAccessDate = rule.earlyAccessStartAt
+                  ? (() => {
+                      const d = new Date(rule.earlyAccessStartAt)
+                      return Number.isNaN(d.getTime()) ? undefined : d
+                    })()
+                  : undefined
+
+                return (
+                  <div key={index} className="space-y-3 rounded-md border border-border bg-secondary/30 p-3">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-[150px_1fr_auto]">
+                      <select
+                        aria-label="Loại đối tượng ưu tiên"
+                        value={rule.ruleType}
+                        onChange={(e) =>
+                          setForm((p) => {
+                            const next = [...p.whitelists]
+                            next[index] = {
+                              ...next[index],
+                              ruleType: e.target.value as ActivityWhitelistRule["ruleType"],
+                              targetValue: "",
+                            }
+                            return { ...p, whitelists: next }
+                          })
                         }
-                        return { ...p, whitelists: next }
-                      })
-                    }
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="destructive"
-                    onClick={() =>
-                      setForm((p) => ({
-                        ...p,
-                        whitelists: p.whitelists.filter((_, i) => i !== index),
-                      }))
-                    }
-                  >
-                    Xóa
-                  </Button>
-                </div>
-              ))}
+                        className="h-9 rounded-md border border-input bg-card px-2.5 text-small text-foreground"
+                      >
+                        <option value="COHORT">Khóa học</option>
+                        <option value="FACULTY">Khoa</option>
+                        <option value="ROLE">Vai trò</option>
+                        <option value="USER">Người dùng</option>
+                      </select>
+
+                      <select
+                        aria-label="Chọn giá trị đối tượng ưu tiên"
+                        value={rule.targetValue}
+                        onChange={(e) =>
+                          setForm((p) => {
+                            const next = [...p.whitelists]
+                            next[index] = { ...next[index], targetValue: e.target.value }
+                            return { ...p, whitelists: next }
+                          })
+                        }
+                        className="h-9 w-full min-w-0 rounded-md border border-input bg-card px-2.5 text-small text-foreground"
+                      >
+                        <option value="">
+                          {rule.ruleType === "COHORT"
+                            ? "-- Chọn khóa học --"
+                            : rule.ruleType === "FACULTY"
+                              ? "-- Chọn khoa --"
+                              : rule.ruleType === "ROLE"
+                                ? "-- Chọn vai trò --"
+                                : "-- Chọn người dùng --"}
+                        </option>
+                        {whitelistOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        onClick={() =>
+                          setForm((p) => ({
+                            ...p,
+                            whitelists: p.whitelists.filter((_, i) => i !== index),
+                          }))
+                        }
+                      >
+                        Xóa
+                      </Button>
+                    </div>
+
+                    <div className="flex flex-wrap items-end gap-3">
+                      <div className="space-y-1">
+                        <span className="block text-caption text-muted-foreground">Thời gian mở đăng ký sớm</span>
+                        <DateTimePicker
+                          className="w-auto sm:flex-nowrap [&>[data-slot=time-picker]]:sm:w-40 [&>button]:sm:w-40 [&>button]:sm:flex-none"
+                          value={earlyAccessDate}
+                          onChange={(nextDate) =>
+                            setForm((p) => {
+                              const next = [...p.whitelists]
+                              next[index] = {
+                                ...next[index],
+                                earlyAccessStartAt: nextDate ? toLocalDateTimeInput(nextDate.toISOString()) : "",
+                              }
+                              return { ...p, whitelists: next }
+                            })
+                          }
+                        />
+                      </div>
+
+                      <label className="flex h-9 items-center gap-1.5 text-small font-medium whitespace-nowrap">
+                        <input
+                          type="checkbox"
+                          checked={rule.isSeparateQuota}
+                          onChange={(e) =>
+                            setForm((p) => {
+                              const next = [...p.whitelists]
+                              next[index] = { ...next[index], isSeparateQuota: e.target.checked }
+                              return { ...p, whitelists: next }
+                            })
+                          }
+                        />
+                        Suất riêng
+                      </label>
+
+                      <div className="w-28 space-y-1">
+                        <span className="block text-caption text-muted-foreground">Giới hạn suất</span>
+                        <Input
+                          type="number"
+                          min={1}
+                          disabled={!rule.isSeparateQuota}
+                          value={rule.separateQuotaLimit ?? ""}
+                          placeholder="Số suất"
+                          onChange={(e) =>
+                            setForm((p) => {
+                              const next = [...p.whitelists]
+                              next[index] = {
+                                ...next[index],
+                                separateQuotaLimit: e.target.value ? Number(e.target.value) : null,
+                              }
+                              return { ...p, whitelists: next }
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
             </div>
 
             </CardContent>

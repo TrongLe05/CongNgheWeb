@@ -126,22 +126,28 @@ export function FileUpload({ value, defaultValue, onValueChange, onFilesAdded, a
 }
 
 function Thumb({ file }: { file: File }) {
-  const url = React.useMemo(() => {
-    if (!file.type.startsWith("image/") || typeof URL.createObjectURL !== "function") {
-      return undefined
-    }
-    return URL.createObjectURL(file)
-  }, [file])
+  const [url, setUrl] = React.useState<string>()
 
   React.useEffect(() => {
-    if (!url) return
-    return () => URL.revokeObjectURL(url)
-  }, [url])
+    if (!file.type.startsWith("image/")) return
+    let cancelled = false
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (!cancelled && typeof reader.result === "string") {
+        setUrl(reader.result)
+      }
+    }
+    reader.readAsDataURL(file)
+    return () => {
+      cancelled = true
+      reader.abort()
+    }
+  }, [file])
 
   return (
-    <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded bg-muted text-muted-foreground">
+    <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted text-muted-foreground">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {url ? <img src={url} alt="" className="size-full object-cover" /> : <FileIcon className="size-5" aria-hidden />}
+      {url ? <img src={url} alt={file.name} className="size-full object-cover" /> : <FileIcon className="size-5" aria-hidden />}
     </span>
   )
 }

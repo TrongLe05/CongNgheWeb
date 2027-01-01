@@ -25,6 +25,7 @@ import {
   type AttendanceSessionDto,
   type CloseAttendanceSessionResponse,
 } from "@/services/attendance-service"
+import { MapPicker } from "@/components/maps/map-picker"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -39,6 +40,13 @@ type ActiveTab = "control" | "auto_fallback" | "anomalies" | "appeals" | "record
 export default function AdminAttendancePage() {
   const [activities, setActivities] = React.useState<ActivitySummary[]>([])
   const [activityId, setActivityId] = React.useState("")
+  const [selectedActivity, setSelectedActivity] = React.useState<{
+    latitude: number
+    longitude: number
+    geofenceRadiusMeters: number
+    locationName: string
+  } | null>(null)
+  const [expandedMapRecordId, setExpandedMapRecordId] = React.useState<string | null>(null)
   const [activeTab, setActiveTab] = React.useState<ActiveTab>("control")
   const [durationMinutes, setDurationMinutes] = React.useState(20)
 
@@ -85,16 +93,30 @@ export default function AdminAttendancePage() {
     setLoading(true)
     setBanner(null)
     try {
-      const [sessionsRes, recordsRes, anomaliesRes, appealsRes] = await Promise.all([
+      const [activityDetail, sessionsRes, recordsRes, anomaliesRes, appealsRes] = await Promise.all([
+        activityService.getById(trimmed).catch(() => null),
         attendanceService.getSessions(trimmed),
         attendanceService.getRecords(trimmed, { search: searchTerm || undefined, page: 1, pageSize: 50 }),
         attendanceService.getAnomalies(trimmed, { search: searchTerm || undefined, page: 1, pageSize: 50 }),
         attendanceService.getAppeals(trimmed, { search: searchTerm || undefined, page: 1, pageSize: 50 }),
       ])
+      if (activityDetail) {
+        setSelectedActivity({
+          latitude: activityDetail.latitude,
+          longitude: activityDetail.longitude,
+          geofenceRadiusMeters: activityDetail.geofenceRadiusMeters,
+          locationName: activityDetail.locationName,
+        })
+      }
       setSessions(sessionsRes)
       setRecords(recordsRes.items)
       setAnomalies(anomaliesRes.items)
       setAppeals(appealsRes.items)
+      setExpandedMapRecordId((prev) =>
+        prev && anomaliesRes.items.some((a) => a.recordId === prev)
+          ? prev
+          : anomaliesRes.items.find((a) => a.latitude !== null && a.longitude !== null)?.recordId ?? null,
+      )
     } catch (err) {
       setBanner({
         type: "error",
@@ -562,49 +584,97 @@ export default function AdminAttendancePage() {
             {anomalies.length === 0 ? (
               <p className="text-sm text-muted-foreground">Không có ca bất thường nào cần xử lý.</p>
             ) : (
-              anomalies.map((rec) => (
-                <div key={rec.recordId} className="rounded-md border border-border p-4 space-y-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-semibold">
-                        {rec.fullName || rec.userId} {rec.studentCode ? `(${rec.studentCode})` : ""}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Cách địa điểm: <strong>{rec.distanceToVenueMeters ?? "—"}m</strong> · Cách tâm cụm:{" "}
-                        <strong>{rec.distanceToClusterMeters ?? "—"}m</strong>
-                      </p>
+              anomalies.map((rec) => {
+                const hasCoords = rec.latitude !== null && rec.longitude !== null
+                const isMapOpen = expandedMapRecordId === rec.recordId
+                const venue =
+                  selectedActivity ??
+                  activities.find((a) => a.id === activityId.trim()) ??
+                  null
+
+                return (
+                  <div key={rec.recordId} className="rounded-md border border-border p-4 space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-semibold">
+                          {rec.fullName || rec.userId} {rec.studentCode ? `(${rec.studentCode})` : ""}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Cách địa điểm: <strong>{rec.distanceToVenueMeters ?? "—"}m</strong> · Cách tâm cụm:{" "}
+                          <strong>{rec.distanceToClusterMeters ?? "—"}m</strong>
+                          {hasCoords && (
+                            <>
+                              {" · "}Tọa độ SV:{" "}
+                              <span className="font-mono">
+                                {rec.latitude!.toFixed(6)}, {rec.longitude!.toFixed(6)}
+                              </span>
+                            </>
+                          )}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {hasCoords && venue && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setExpandedMapRecordId(isMapOpen ? null : rec.recordId)
+                            }
+                          >
+                            <MapPin className="size-3.5" />
+                            {isMapOpen ? "Ẩn bản đồ" : "Xem trên bản đồ"}
+                          </Button>
+                        )}
+                        <Badge variant="warning">{rec.anomalyReason || "ANOMALY_PENDING"}</Badge>
+                      </div>
                     </div>
-                    <Badge variant="warning">{rec.anomalyReason || "ANOMALY_PENDING"}</Badge>
+
+                    {isMapOpen && hasCoords && venue && (
+                      <MapPicker
+                        latitude={venue.latitude}
+                        longitude={venue.longitude}
+                        radiusMeters={venue.geofenceRadiusMeters}
+                        checkInPoint={{
+                          latitude: rec.latitude!,
+                          longitude: rec.longitude!,
+                          label: rec.fullName || rec.studentCode || "Vị trí SV điểm danh",
+                        }}
+                        readOnly
+                        heightClassName="h-64"
+                      />
+                    )}
+
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <Input
+                        value={reviewNotes[rec.recordId] ?? ""}
+                        onChange={(e) =>
+                          setReviewNotes((prev) => ({ ...prev, [rec.recordId]: e.target.value }))
+                        }
+                        placeholder="Ghi chú xác minh của BTC..."
+                        className="flex-1"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => void handleReviewRecord(rec.recordId, true)}
+                      >
+                        <CheckCircle2 className="size-4" />
+                        Chấp nhận
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => void handleReviewRecord(rec.recordId, false)}
+                      >
+                        <XCircle className="size-4" />
+                        Từ chối
+                      </Button>
+                    </div>
                   </div>
-                  <div className="flex flex-col gap-2 sm:flex-row">
-                    <Input
-                      value={reviewNotes[rec.recordId] ?? ""}
-                      onChange={(e) =>
-                        setReviewNotes((prev) => ({ ...prev, [rec.recordId]: e.target.value }))
-                      }
-                      placeholder="Ghi chú xác minh của BTC..."
-                      className="flex-1"
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => void handleReviewRecord(rec.recordId, true)}
-                    >
-                      <CheckCircle2 className="size-4" />
-                      Chấp nhận
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="destructive"
-                      onClick={() => void handleReviewRecord(rec.recordId, false)}
-                    >
-                      <XCircle className="size-4" />
-                      Từ chối
-                    </Button>
-                  </div>
-                </div>
-              ))
+                )
+              })
             )}
           </CardContent>
         </Card>

@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { PageHead } from "@/components/ui/page-chrome"
 import { Separator } from "@/components/ui/separator"
+import { SignedImage } from "@/components/ui/signed-image"
 
 function formatDateTime(value: string | null) {
   if (!value) return "Chưa thiết lập"
@@ -134,9 +135,8 @@ export default function ActivityDetailPage() {
               <Card>
                 {activity.coverImageUrl && (
                   <div className="h-56 w-full overflow-hidden rounded-t-lg border-b border-border bg-muted">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={activity.coverImageUrl}
+                    <SignedImage
+                      path={activity.coverImageUrl}
                       alt={activity.title}
                       className="h-full w-full object-cover"
                     />

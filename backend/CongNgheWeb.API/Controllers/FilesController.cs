@@ -64,7 +64,7 @@ public sealed class FilesController : ControllerBase
                     throw new BadRequestException("activityId là bắt buộc khi tải ảnh bìa hoạt động.");
                 }
 
-                await EnsureActivityManagementScopeAsync(activityId.Value, userId, cancellationToken);
+                await EnsureActivityManagementScopeAsync(activityId.Value, userId, allowDraftCreation: true, cancellationToken);
                 targetFolder = $"covers/{activityId.Value}";
                 break;
 
@@ -138,7 +138,7 @@ public sealed class FilesController : ControllerBase
                     throw new ForbiddenException("Bạn không có quyền xem tệp minh chứng của sinh viên khác.");
                 }
 
-                await EnsureActivityManagementScopeAsync(evidenceActivityId, userId, cancellationToken);
+                await EnsureActivityManagementScopeAsync(evidenceActivityId, userId, allowDraftCreation: false, cancellationToken);
             }
         }
 
@@ -154,10 +154,19 @@ public sealed class FilesController : ControllerBase
     private async Task EnsureActivityManagementScopeAsync(
         Guid activityId,
         Guid userId,
+        bool allowDraftCreation,
         CancellationToken cancellationToken)
     {
-        var activity = await _activityRepository.GetByIdWithDetailsAsync(activityId, cancellationToken)
-            ?? throw new NotFoundException("Không tìm thấy hoạt động tương ứng.");
+        var activity = await _activityRepository.GetByIdWithDetailsAsync(activityId, cancellationToken);
+        if (activity is null)
+        {
+            if (allowDraftCreation && _currentUser.HasPermission("activities.create"))
+            {
+                return;
+            }
+
+            throw new NotFoundException("Không tìm thấy hoạt động tương ứng.");
+        }
 
         if (_currentUser.IsSchoolWideAdmin)
         {
