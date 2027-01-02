@@ -11,10 +11,12 @@ import {
   type MyRegistrationStatus,
 } from "@/services/registration-service"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { ConfirmDialog } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 
 export interface RegistrationActionPanelProps {
   activity: ActivityDetail
@@ -30,6 +32,7 @@ export function RegistrationActionPanel({ activity, onUpdated }: RegistrationAct
   const [notice, setNotice] = React.useState<string | null>(null)
 
   const [showCancelForm, setShowCancelForm] = React.useState(false)
+  const [confirmCancelOpen, setConfirmCancelOpen] = React.useState(false)
   const [cancelReason, setCancelReason] = React.useState("")
   const [evidenceUrls, setEvidenceUrls] = React.useState<string[]>([])
   const [uploadingEvidence, setUploadingEvidence] = React.useState(false)
@@ -106,7 +109,6 @@ export function RegistrationActionPanel({ activity, onUpdated }: RegistrationAct
   }
 
   const handleCancelOwn = async () => {
-    if (!window.confirm("Xác nhận hủy đăng ký hoạt động này?")) return
     setBusy(true)
     setError(null)
     setNotice(null)
@@ -162,13 +164,21 @@ export function RegistrationActionPanel({ activity, onUpdated }: RegistrationAct
     }
   }
 
+  const remainingSlots = Math.max(0, activity.maxParticipants - activity.registeredCount)
+
   return (
-    <Card>
-      <CardHeader className="space-y-2">
-        <CardTitle>Đăng ký tham gia</CardTitle>
+    <Card className="border-brand-blue/15 bg-brand-white">
+      <CardHeader className="space-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="text-brand-blue">Đăng ký tham gia</CardTitle>
+          <span className="rounded-full bg-brand-ice px-2.5 py-0.5 text-micro font-semibold text-brand-blue">
+            {remainingSlots > 0 ? `Còn ${remainingSlots} chỗ` : "Đã đủ chỉ tiêu"}
+          </span>
+        </div>
         <CardDescription>
-          {activity.registeredCount} / {activity.maxParticipants} chỗ đã đăng ký
-          {activity.waitlistedCount > 0 ? ` · ${activity.waitlistedCount} danh sách chờ` : ""}
+          {remainingSlots > 0
+            ? "Đăng ký trực tuyến để giữ suất tham gia hoạt động."
+            : `Hệ thống hỗ trợ xếp hàng chờ tự động${activity.waitlistedCount > 0 ? ` (${activity.waitlistedCount} người đang chờ)` : ""}.`}
         </CardDescription>
       </CardHeader>
 
@@ -245,10 +255,10 @@ export function RegistrationActionPanel({ activity, onUpdated }: RegistrationAct
                 type="button"
                 variant="outline"
                 className="w-full"
-                onClick={() => void handleCancelOwn()}
+                onClick={() => setConfirmCancelOpen(true)}
                 disabled={busy}
               >
-                <UserMinus />
+                <UserMinus aria-hidden />
                 Hủy đăng ký
               </Button>
             )}
@@ -269,14 +279,13 @@ export function RegistrationActionPanel({ activity, onUpdated }: RegistrationAct
             {showCancelForm && (
               <form onSubmit={handleSubmitCancelRequest} className="space-y-3 rounded-md border border-border p-3">
                 <div className="space-y-1">
-                  <Label htmlFor="cancel-reason">Lý do *</Label>
-                  <textarea
+                  <Label htmlFor="cancel-reason" required>Lý do</Label>
+                  <Textarea
                     id="cancel-reason"
                     rows={3}
                     value={cancelReason}
                     onChange={(e) => setCancelReason(e.target.value)}
                     placeholder="Nhập lý do chi tiết..."
-                    className="w-full rounded-md border border-input bg-card px-2.5 py-1.5 text-small"
                   />
                 </div>
 
@@ -307,6 +316,17 @@ export function RegistrationActionPanel({ activity, onUpdated }: RegistrationAct
           </div>
         )}
       </CardContent>
+
+      <ConfirmDialog
+        open={confirmCancelOpen}
+        onOpenChange={setConfirmCancelOpen}
+        title="Xác nhận hủy đăng ký"
+        description="Bạn có chắc chắn muốn hủy đăng ký tham gia hoạt động này? Suất của bạn sẽ được chuyển cho sinh viên trong danh sách chờ."
+        confirmLabel="Xác nhận hủy"
+        cancelLabel="Giữ đăng ký"
+        variant="destructive"
+        onConfirm={handleCancelOwn}
+      />
     </Card>
   )
 }

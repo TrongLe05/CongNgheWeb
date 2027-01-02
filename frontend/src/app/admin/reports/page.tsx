@@ -10,9 +10,14 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { PageHead } from "@/components/ui/page-chrome"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { NativeSelect } from "@/components/ui/native-select"
+import { PageHead } from "@/components/ui/page-chrome"
+import { Pagination } from "@/components/ui/pagination"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 
 export default function AdminReportsPage() {
   const { hasPermission } = useAuth()
@@ -155,14 +160,13 @@ export default function AdminReportsPage() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <div className="space-y-1.5">
               <Label htmlFor="rep-semester">Học kỳ</Label>
-              <select
+              <NativeSelect
                 id="rep-semester"
                 value={semesterId}
                 onChange={(e) => {
                   setSemesterId(e.target.value)
                   setPage(1)
                 }}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
               >
                 <option value="">Tất cả học kỳ</option>
                 {semesters.map((s) => (
@@ -170,12 +174,12 @@ export default function AdminReportsPage() {
                     {s.name} ({s.academicYear})
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
 
             <div className="space-y-1.5">
               <Label htmlFor="rep-faculty">Khoa</Label>
-              <select
+              <NativeSelect
                 id="rep-faculty"
                 value={facultyId}
                 onChange={(e) => {
@@ -183,7 +187,6 @@ export default function AdminReportsPage() {
                   setClassId("")
                   setPage(1)
                 }}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
               >
                 <option value="">Tất cả trong phạm vi</option>
                 {faculties.map((f) => (
@@ -191,19 +194,18 @@ export default function AdminReportsPage() {
                     {f.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
 
             <div className="space-y-1.5">
               <Label htmlFor="rep-class">Lớp</Label>
-              <select
+              <NativeSelect
                 id="rep-class"
                 value={classId}
                 onChange={(e) => {
                   setClassId(e.target.value)
                   setPage(1)
                 }}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
               >
                 <option value="">Tất cả lớp</option>
                 {filteredClasses.map((c) => (
@@ -211,24 +213,23 @@ export default function AdminReportsPage() {
                     {c.name} ({c.code})
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
 
             <div className="space-y-1.5">
               <Label htmlFor="rep-status">Trạng thái (≥ 8.0 ngày)</Label>
-              <select
+              <NativeSelect
                 id="rep-status"
                 value={completionStatus}
                 onChange={(e) => {
                   setCompletionStatus(e.target.value as "ALL" | "COMPLETED" | "INCOMPLETE")
                   setPage(1)
                 }}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
               >
                 <option value="ALL">Tất cả</option>
                 <option value="COMPLETED">Đạt ≥ 8.0 ngày</option>
                 <option value="INCOMPLETE">Chưa đạt &lt; 8.0 ngày</option>
-              </select>
+              </NativeSelect>
             </div>
 
             <div className="space-y-1.5">
@@ -273,74 +274,66 @@ export default function AdminReportsPage() {
           )}
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="overflow-x-auto">
-            {loading ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">Đang tải dữ liệu báo cáo...</p>
-            ) : rows.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">Không có sinh viên phù hợp bộ lọc.</p>
-            ) : (
-              <table className="w-full text-sm border-collapse">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                    <th className="py-2 pr-4">MSSV</th>
-                    <th className="py-2 pr-4">Họ và tên</th>
-                    <th className="py-2 pr-4">Lớp</th>
-                    <th className="py-2 pr-4">Khoa</th>
-                    <th className="py-2 pr-4 text-right">Học kỳ</th>
-                    <th className="py-2 pr-4 text-right">Tích lũy</th>
-                    <th className="py-2 pr-4">Trạng thái</th>
-                    <th className="py-2 text-right">Cảnh báo vắng</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
+          {loading ? (
+            <div className="space-y-2.5 py-2">
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          ) : rows.length === 0 ? (
+            <EmptyState
+              icon={<FileSpreadsheet />}
+              title="Không có sinh viên phù hợp bộ lọc"
+              description="Thử thay đổi học kỳ, Khoa, lớp hoặc từ khóa tìm kiếm để xem dữ liệu báo cáo."
+            />
+          ) : (
+            <div className="overflow-hidden rounded-lg border border-border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>MSSV</TableHead>
+                    <TableHead>Họ và tên</TableHead>
+                    <TableHead>Lớp</TableHead>
+                    <TableHead>Khoa</TableHead>
+                    <TableHead className="text-right">Học kỳ</TableHead>
+                    <TableHead className="text-right">Tích lũy</TableHead>
+                    <TableHead>Trạng thái</TableHead>
+                    <TableHead className="text-right">Cảnh báo vắng</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {rows.map((row) => (
-                    <tr key={row.userId}>
-                      <td className="py-2.5 pr-4 font-mono text-xs">{row.studentCode || "—"}</td>
-                      <td className="py-2.5 pr-4 font-medium">{row.fullName}</td>
-                      <td className="py-2.5 pr-4">{row.className || "—"}</td>
-                      <td className="py-2.5 pr-4">{row.facultyName || "—"}</td>
-                      <td className="py-2.5 pr-4 text-right font-mono">{row.semesterDays.toFixed(1)}</td>
-                      <td className="py-2.5 pr-4 text-right font-mono font-semibold">
+                    <TableRow key={row.userId}>
+                      <TableCell className="font-mono text-xs">{row.studentCode || "—"}</TableCell>
+                      <TableCell className="font-medium">{row.fullName}</TableCell>
+                      <TableCell>{row.className || "—"}</TableCell>
+                      <TableCell>{row.facultyName || "—"}</TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">{row.semesterDays.toFixed(1)}</TableCell>
+                      <TableCell className="text-right font-mono font-semibold tabular-nums">
                         {row.cumulativeTotalDays.toFixed(1)} / {row.targetDays.toFixed(1)}
-                      </td>
-                      <td className="py-2.5 pr-4">
+                      </TableCell>
+                      <TableCell>
                         <Badge variant={row.isCompleted ? "success" : "warning"}>
                           {row.isCompleted ? "Đạt" : "Chưa đạt"}
                         </Badge>
-                      </td>
-                      <td className="py-2.5 text-right">{row.absentWarningCount}</td>
-                    </tr>
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">{row.absentWarningCount}</TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-
-          <div className="flex items-center justify-between pt-2 text-xs text-muted-foreground">
-            <span>
-              Trang {page} / {totalPages}
-            </span>
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Trước
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              >
-                Sau
-              </Button>
+                </TableBody>
+              </Table>
             </div>
-          </div>
+          )}
+
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between pt-2 text-xs text-muted-foreground">
+              <span>
+                Trang {page} / {totalPages}
+              </span>
+              <Pagination page={page} pageCount={totalPages} onPageChange={setPage} />
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

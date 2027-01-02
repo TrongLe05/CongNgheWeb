@@ -25,9 +25,12 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { PageHead } from "@/components/ui/page-chrome"
+import { Checkbox } from "@/components/ui/checkbox"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { PageHead } from "@/components/ui/page-chrome"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   Sheet,
   SheetContent,
@@ -447,9 +450,11 @@ export default function AdminRolesPage() {
             {loadingDetail ? (
               <p className="py-8 text-center text-small text-muted-foreground">Đang tải ma trận quyền...</p>
             ) : !selectedRole ? (
-              <div className="rounded-md border border-dashed border-border p-8 text-center text-small text-muted-foreground">
-                Chưa chọn vai trò. Hãy bấm vào một vai trò trong danh sách bên trái.
-              </div>
+              <EmptyState
+                icon={<ShieldCheck />}
+                title="Chưa chọn vai trò"
+                description="Hãy bấm vào một vai trò trong danh sách bên trái để xem và cấu hình ma trận quyền."
+              />
             ) : (
               <div className="space-y-4">
                 {permissionGroups.map((group) => {
@@ -483,12 +488,11 @@ export default function AdminRolesPage() {
                                   : "border-border hover:bg-muted/30"
                               }`}
                             >
-                              <input
-                                type="checkbox"
+                              <Checkbox
                                 checked={isChecked}
                                 disabled={isLockedAdminManage}
-                                onChange={() => togglePermission(perm.id)}
-                                className="mt-0.5 size-4 accent-primary"
+                                onCheckedChange={() => togglePermission(perm.id)}
+                                className="mt-0.5"
                               />
                               <div className="min-w-0">
                                 <div className="font-medium text-foreground">{perm.code}</div>
@@ -547,19 +551,22 @@ export default function AdminRolesPage() {
 
             <div className="space-y-1.5">
               <Label htmlFor="role-scope">Phạm vi (Scope Type)</Label>
-              <select
-                id="role-scope"
+              <Select
                 disabled={Boolean(editingRole?.isSystem)}
                 value={formScope}
-                onChange={(e) => setFormScope(e.target.value as RoleScopeType)}
-                className="flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-control text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                onValueChange={(v) => setFormScope(v as RoleScopeType)}
               >
-                {SCOPE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger id="role-scope" aria-label="Phạm vi (Scope Type)">
+                  <SelectValue placeholder="Chọn phạm vi" />
+                </SelectTrigger>
+                <SelectContent>
+                  {SCOPE_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="flex justify-end gap-2 pt-4">

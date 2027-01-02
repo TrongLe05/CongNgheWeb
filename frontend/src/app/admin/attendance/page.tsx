@@ -30,10 +30,15 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { PageHead } from "@/components/ui/page-chrome"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { NativeSelect } from "@/components/ui/native-select"
+import { PageHead } from "@/components/ui/page-chrome"
 import { Separator } from "@/components/ui/separator"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Textarea } from "@/components/ui/textarea"
 
 type ActiveTab = "control" | "auto_fallback" | "anomalies" | "appeals" | "records"
 
@@ -296,7 +301,7 @@ export default function AdminAttendancePage() {
             <div className="md:col-span-5 space-y-1.5">
               <Label htmlFor="activity-select">Chọn Hoạt động</Label>
               {activities.length > 0 ? (
-                <select
+                <NativeSelect
                   id="activity-select"
                   value={activityId}
                   onChange={(e) => {
@@ -304,7 +309,6 @@ export default function AdminAttendancePage() {
                     setActivityId(nextId)
                     if (nextId) void loadActivityData(nextId)
                   }}
-                  className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-control text-foreground"
                 >
                   <option value="">-- Chọn hoạt động cần điểm danh --</option>
                   {activities.map((a) => (
@@ -312,7 +316,7 @@ export default function AdminAttendancePage() {
                       {a.title} ({a.status})
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               ) : (
                 <Input
                   id="activity-select"
@@ -360,54 +364,31 @@ export default function AdminAttendancePage() {
         </Card>
       )}
 
-      {/* Responsive Tab Bar */}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          size="sm"
-          variant={activeTab === "control" ? "default" : "outline"}
-          onClick={() => setActiveTab("control")}
-        >
-          <MapPin className="size-4" />
-          Điều khiển phiên ({sessions.length})
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant={activeTab === "auto_fallback" ? "default" : "outline"}
-          onClick={() => setActiveTab("auto_fallback")}
-        >
-          <ClipboardCheck className="size-4" />
-          AUTO_FALLBACK ({autoFallbackSessions.length})
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant={activeTab === "anomalies" ? "default" : "outline"}
-          onClick={() => setActiveTab("anomalies")}
-        >
-          <ShieldAlert className="size-4" />
-          Ca bất thường ({anomalies.length})
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant={activeTab === "appeals" ? "default" : "outline"}
-          onClick={() => setActiveTab("appeals")}
-        >
-          <AlertTriangle className="size-4" />
-          Khiếu nại ({appeals.length})
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant={activeTab === "records" ? "default" : "outline"}
-          onClick={() => setActiveTab("records")}
-        >
-          <UserCheck className="size-4" />
-          Tất cả bản ghi ({records.length})
-        </Button>
-      </div>
+      {/* DTHU Kit Segmented Tab Bar */}
+      <Tabs value={activeTab} onValueChange={(val) => setActiveTab(val as ActiveTab)}>
+        <TabsList variant="segmented" className="w-fit">
+          <TabsTrigger value="control">
+            <MapPin className="size-4" />
+            Điều khiển phiên ({sessions.length})
+          </TabsTrigger>
+          <TabsTrigger value="auto_fallback">
+            <ClipboardCheck className="size-4" />
+            AUTO_FALLBACK ({autoFallbackSessions.length})
+          </TabsTrigger>
+          <TabsTrigger value="anomalies">
+            <ShieldAlert className="size-4" />
+            Ca bất thường ({anomalies.length})
+          </TabsTrigger>
+          <TabsTrigger value="appeals">
+            <AlertTriangle className="size-4" />
+            Khiếu nại ({appeals.length})
+          </TabsTrigger>
+          <TabsTrigger value="records">
+            <UserCheck className="size-4" />
+            Tất cả bản ghi ({records.length})
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {/* Tab 1: Session Control & Manual Attendance */}
       {activeTab === "control" && (
@@ -511,12 +492,12 @@ export default function AdminAttendancePage() {
             </CardHeader>
             <CardContent>
               <form onSubmit={(e) => void handleManualSubmit(e)} className="space-y-3">
-                <textarea
+                <Textarea
                   rows={5}
                   value={manualUserIdsText}
                   onChange={(e) => setManualUserIdsText(e.target.value)}
                   placeholder="uuid-sv-1&#10;uuid-sv-2"
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="font-mono text-small"
                 />
                 <Button type="submit" disabled={!activityId.trim() || !manualUserIdsText.trim()}>
                   <UserCheck className="size-4" />
@@ -551,13 +532,13 @@ export default function AdminAttendancePage() {
                     <Label htmlFor={`approve-auto-${session.sessionId}`}>
                       Danh sách User UUID được xác nhận tham gia
                     </Label>
-                    <textarea
+                    <Textarea
                       id={`approve-auto-${session.sessionId}`}
                       rows={3}
                       value={approveAutoIdsText}
                       onChange={(e) => setApproveAutoIdsText(e.target.value)}
                       placeholder="Nhập các User UUID cần duyệt chốt cộng ngày..."
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-mono"
+                      className="font-mono text-small"
                     />
                   </div>
                   <Button type="button" onClick={() => void handleApproveAutoFallback(session.sessionId)}>
@@ -773,57 +754,63 @@ export default function AdminAttendancePage() {
           <CardHeader>
             <CardTitle className="text-base">Toàn bộ bản ghi điểm danh</CardTitle>
           </CardHeader>
-          <CardContent className="overflow-x-auto">
+          <CardContent>
             {records.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Chưa có bản ghi điểm danh nào.</p>
+              <EmptyState
+                icon={<UserCheck />}
+                title="Chưa có bản ghi điểm danh"
+                description="Chọn một hoạt động và mở phiên điểm danh để bắt đầu ghi nhận sinh viên tham gia."
+              />
             ) : (
-              <table className="w-full text-sm border-collapse">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                    <th className="py-2 pr-4">Sinh viên</th>
-                    <th className="py-2 pr-4">Phương thức</th>
-                    <th className="py-2 pr-4">Cách địa điểm</th>
-                    <th className="py-2 pr-4">Cách cụm</th>
-                    <th className="py-2 pr-4">Trạng thái</th>
-                    <th className="py-2">Thời gian</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {records.map((rec) => (
-                    <tr key={rec.recordId}>
-                      <td className="py-2.5 pr-4 font-medium">
-                        {rec.fullName || rec.userId}{" "}
-                        {rec.studentCode ? (
-                          <span className="text-xs text-muted-foreground">({rec.studentCode})</span>
-                        ) : null}
-                      </td>
-                      <td className="py-2.5 pr-4">{rec.method}</td>
-                      <td className="py-2.5 pr-4">
-                        {rec.distanceToVenueMeters !== null ? `${rec.distanceToVenueMeters}m` : "—"}
-                      </td>
-                      <td className="py-2.5 pr-4">
-                        {rec.distanceToClusterMeters !== null ? `${rec.distanceToClusterMeters}m` : "—"}
-                      </td>
-                      <td className="py-2.5 pr-4">
-                        <Badge
-                          variant={
-                            rec.status === "VALID" || rec.status === "APPROVED"
-                              ? "success"
-                              : rec.status === "REJECTED"
-                                ? "destructive"
-                                : "warning"
-                          }
-                        >
-                          {rec.status}
-                        </Badge>
-                      </td>
-                      <td className="py-2.5 text-xs text-muted-foreground">
-                        {new Date(rec.checkedAt).toLocaleString("vi-VN")}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div className="overflow-hidden rounded-lg border border-border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Sinh viên</TableHead>
+                      <TableHead>Phương thức</TableHead>
+                      <TableHead>Cách địa điểm</TableHead>
+                      <TableHead>Cách cụm</TableHead>
+                      <TableHead>Trạng thái</TableHead>
+                      <TableHead>Thời gian</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {records.map((rec) => (
+                      <TableRow key={rec.recordId}>
+                        <TableCell className="font-medium">
+                          {rec.fullName || rec.userId}{" "}
+                          {rec.studentCode ? (
+                            <span className="text-xs text-muted-foreground">({rec.studentCode})</span>
+                          ) : null}
+                        </TableCell>
+                        <TableCell>{rec.method}</TableCell>
+                        <TableCell className="font-mono text-xs">
+                          {rec.distanceToVenueMeters !== null ? `${rec.distanceToVenueMeters}m` : "—"}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs">
+                          {rec.distanceToClusterMeters !== null ? `${rec.distanceToClusterMeters}m` : "—"}
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={
+                              rec.status === "VALID" || rec.status === "APPROVED"
+                                ? "success"
+                                : rec.status === "REJECTED"
+                                  ? "destructive"
+                                  : "warning"
+                            }
+                          >
+                            {rec.status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {new Date(rec.checkedAt).toLocaleString("vi-VN")}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             )}
           </CardContent>
         </Card>

@@ -1,66 +1,72 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { AlertCircle, CheckCircle2, KeyRound, Mail } from "lucide-react"
+import { ArrowLeft, CircleCheck, KeyRound, Lock, Mail, ShieldCheck } from "lucide-react"
 import { useAuth } from "@/contexts/auth-context"
 import { apiClient, ApiError } from "@/lib/api-client"
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-
-function getPasswordChecks(pw: string) {
-  return [
-    { label: "Ít nhất 8 ký tự", ok: pw.length >= 8 },
-    { label: "Có ít nhất 1 chữ hoa (A-Z)", ok: /[A-Z]/.test(pw) },
-    { label: "Có ít nhất 1 chữ thường (a-z)", ok: /[a-z]/.test(pw) },
-    { label: "Có ít nhất 1 chữ số (0-9)", ok: /[0-9]/.test(pw) },
-    { label: "Có ít nhất 1 ký tự đặc biệt", ok: /[^A-Za-z0-9\s]/.test(pw) },
-  ]
-}
+import { CTXH_AUTH_BRAND } from "@/components/auth/auth-brand"
+import {
+  AuthError,
+  AuthField,
+  AuthLayout,
+  AuthLink,
+  AuthSubmit,
+  PasswordStrength,
+  defaultPasswordRules,
+  evaluatePassword,
+  useCountdown,
+} from "@/components/blocks/auth"
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
 
 export default function ForgotPasswordPage() {
   const router = useRouter()
   const { isAuthenticated, isLoading } = useAuth()
-  const [step, setStep] = React.useState<1 | 2>(1)
+
+  const [step, setStep] = React.useState<"email" | "reset" | "done">("email")
+  const [email, setEmail] = React.useState("")
+  const [otpCode, setOtpCode] = React.useState("")
+  const [newPassword, setNewPassword] = React.useState("")
+  const [confirmNewPassword, setConfirmNewPassword] = React.useState("")
+
+  const [emailTouched, setEmailTouched] = React.useState(false)
+  const [resetTouched, setResetTouched] = React.useState(false)
+  const [infoMessage, setInfoMessage] = React.useState<string | null>(null)
+  const [error, setError] = React.useState<string | undefined>(undefined)
+  const [isSubmitting, setIsSubmitting] = React.useState(false)
+  const [resendLeft, restartResend] = useCountdown(60, false)
 
   React.useEffect(() => {
     if (!isLoading && isAuthenticated) {
       router.replace("/profile")
     }
   }, [isAuthenticated, isLoading, router])
-  const [email, setEmail] = React.useState("")
-  const [otpCode, setOtpCode] = React.useState("")
-  const [newPassword, setNewPassword] = React.useState("")
-  const [confirmNewPassword, setConfirmNewPassword] = React.useState("")
-  const [infoMessage, setInfoMessage] = React.useState<string | null>(null)
-  const [error, setError] = React.useState<string | null>(null)
-  const [isSubmitting, setIsSubmitting] = React.useState(false)
 
-  const checks = getPasswordChecks(newPassword)
+  const emailErr =
+    emailTouched && (!email.trim() || !email.includes("@"))
+      ? "Vui lòng nhập địa chỉ email hợp lệ"
+      : undefined
 
-  async function handleSendOtp(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    setError(null)
+  const passwordValid = evaluatePassword(newPassword, defaultPasswordRules).valid
+  const otpErr = resetTouched && otpCode.trim().length < 6 ? "Vui lòng nhập đủ 6 chữ số OTP" : undefined
+  const passErr =
+    resetTouched && !passwordValid ? "Mật khẩu chưa đạt đủ yêu cầu bảo mật bên dưới" : undefined
+  const confirmErr =
+    resetTouched && confirmNewPassword !== newPassword ? "Mật khẩu nhập lại không khớp" : undefined
+
+  async function requestOtp(targetEmail: string) {
+    setError(undefined)
     setInfoMessage(null)
-
-    if (!email.trim() || !email.includes("@")) {
-      setError("Vui lòng nhập địa chỉ email hợp lệ.")
-      return
-    }
-
     setIsSubmitting(true)
     try {
       const res = await apiClient.post<{ message: string }>(
         "/auth/forgot-password/otp",
-        { email: email.trim() },
+        { email: targetEmail },
         { skipAuth: true },
       )
       setInfoMessage(res.message)
-      setStep(2)
+      setStep("reset")
+      restartResend(60)
     } catch (err) {
       setError(err instanceof ApiError ? err.problem.detail || err.message : "Không thể gửi mã OTP.")
     } finally {
@@ -68,16 +74,20 @@ export default function ForgotPasswordPage() {
     }
   }
 
+  async function handleSendOtp(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    setEmailTouched(true)
+    const trimmed = email.trim()
+    if (!trimmed || !trimmed.includes("@")) return
+    await requestOtp(trimmed)
+  }
+
   async function handleResetPassword(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    setError(null)
+    setResetTouched(true)
+    setError(undefined)
 
-    if (!otpCode.trim()) {
-      setError("Vui lòng nhập mã OTP 6 chữ số.")
-      return
-    }
-    if (newPassword !== confirmNewPassword) {
-      setError("Mật khẩu mới và xác nhận mật khẩu không khớp.")
+    if (otpCode.trim().length < 6 || !passwordValid || newPassword !== confirmNewPassword) {
       return
     }
 
@@ -94,7 +104,7 @@ export default function ForgotPasswordPage() {
         { skipAuth: true },
       )
       setInfoMessage(res.message)
-      setTimeout(() => router.replace("/login"), 1200)
+      setStep("done")
     } catch (err) {
       setError(err instanceof ApiError ? err.problem.detail || err.message : "Không thể đặt lại mật khẩu.")
     } finally {
@@ -102,146 +112,164 @@ export default function ForgotPasswordPage() {
     }
   }
 
-  return (
-    <main className="min-h-screen flex flex-col items-center justify-center bg-frame px-4 py-10">
-      <div className="w-full max-w-[440px] space-y-5">
-        <div className="flex flex-col items-center text-center space-y-2">
-          <div className="flex size-12 items-center justify-center rounded-lg bg-dthu-navy text-white">
-            <KeyRound className="size-6" />
+  if (step === "done") {
+    return (
+      <AuthLayout
+        {...CTXH_AUTH_BRAND}
+        icon={<CircleCheck />}
+        tone="success"
+        title="Đã đặt lại mật khẩu"
+        subtitle={
+          infoMessage ||
+          "Mật khẩu mới đã được cập nhật. Bạn có thể đăng nhập bằng mật khẩu mới ngay bây giờ."
+        }
+      >
+        <div className="grid gap-3.5">
+          <AuthSubmit type="button" onClick={() => router.replace("/login")}>
+            Đăng nhập ngay
+          </AuthSubmit>
+        </div>
+      </AuthLayout>
+    )
+  }
+
+  if (step === "reset") {
+    return (
+      <AuthLayout
+        {...CTXH_AUTH_BRAND}
+        icon={<ShieldCheck />}
+        title="Xác thực OTP & Đặt mật khẩu mới"
+        subtitle={
+          <>
+            Nhập mã OTP 6 chữ số đã gửi đến{" "}
+            <b className="font-semibold text-foreground">{email.trim()}</b> (hiệu lực 5 phút) và thiết
+            lập mật khẩu mới.
+          </>
+        }
+      >
+        <form noValidate onSubmit={(e) => void handleResetPassword(e)} className="grid gap-4">
+          {infoMessage && (
+            <p className="m-0 rounded-lg border border-success/25 bg-success/10 px-3.5 py-2.5 text-small font-medium text-success">
+              {infoMessage}
+            </p>
+          )}
+          <AuthError>{error}</AuthError>
+
+          <div>
+            <label htmlFor="forgot-otp" className="mb-1.5 block text-body font-semibold text-foreground">
+              Mã OTP (6 chữ số)
+            </label>
+            <InputOTP
+              id="forgot-otp"
+              maxLength={6}
+              value={otpCode}
+              onChange={setOtpCode}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              aria-invalid={otpErr ? true : undefined}
+              disabled={isSubmitting}
+              containerClassName="justify-between"
+            >
+              <InputOTPGroup className="w-full justify-between gap-2 *:data-[slot=input-otp-slot]:h-12 *:data-[slot=input-otp-slot]:flex-1 *:data-[slot=input-otp-slot]:rounded-md *:data-[slot=input-otp-slot]:border">
+                {Array.from({ length: 6 }, (_, i) => (
+                  <InputOTPSlot key={i} index={i} />
+                ))}
+              </InputOTPGroup>
+            </InputOTP>
+            {otpErr && (
+              <p role="alert" className="m-0 mt-1 text-caption font-medium text-brand-red">
+                {otpErr}
+              </p>
+            )}
           </div>
-          <h1 className="text-heading font-bold text-foreground">Quên mật khẩu</h1>
-          <p className="text-body text-muted-foreground">
-            {step === 1
-              ? "Bước 1/2: Nhập email để nhận mã OTP (hiệu lực 5 phút)"
-              : "Bước 2/2: Nhập mã OTP và thiết lập mật khẩu mới"}
-          </p>
+
+          <AuthField
+            id="forgot-new-password"
+            type="password"
+            label="Mật khẩu mới"
+            placeholder="Nhập mật khẩu mới"
+            icon={<Lock />}
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            error={passErr}
+            disabled={isSubmitting}
+          />
+
+          <PasswordStrength password={newPassword} rules={defaultPasswordRules} />
+
+          <AuthField
+            id="forgot-confirm-password"
+            type="password"
+            label="Nhập lại mật khẩu mới"
+            placeholder="Nhập lại mật khẩu mới"
+            icon={<Lock />}
+            autoComplete="new-password"
+            value={confirmNewPassword}
+            onChange={(e) => setConfirmNewPassword(e.target.value)}
+            error={confirmErr}
+            disabled={isSubmitting}
+          />
+
+          <AuthSubmit disabled={isSubmitting}>
+            {isSubmitting ? "Đang xử lý..." : "Đặt lại mật khẩu"}
+          </AuthSubmit>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-body">
+            <AuthLink
+              disabled={resendLeft > 0 || isSubmitting}
+              onClick={() => void requestOtp(email.trim())}
+            >
+              {resendLeft > 0 ? `Gửi lại mã sau ${resendLeft}s` : "Gửi lại mã OTP"}
+            </AuthLink>
+            <AuthLink
+              disabled={isSubmitting}
+              onClick={() => {
+                setStep("email")
+                setError(undefined)
+                setResetTouched(false)
+              }}
+            >
+              Đổi email khác
+            </AuthLink>
+          </div>
+        </form>
+      </AuthLayout>
+    )
+  }
+
+  return (
+    <AuthLayout
+      {...CTXH_AUTH_BRAND}
+      icon={<KeyRound />}
+      title="Quên mật khẩu"
+      subtitle="Nhập email tài khoản DTHU, hệ thống sẽ gửi mã OTP 6 chữ số (hiệu lực 5 phút) để bạn đặt lại mật khẩu."
+    >
+      <form noValidate onSubmit={(e) => void handleSendOtp(e)} className="grid gap-4">
+        <AuthError>{error}</AuthError>
+        <AuthField
+          id="forgot-email"
+          type="email"
+          label="Email tài khoản"
+          icon={<Mail />}
+          autoComplete="email"
+          placeholder="sv@dthu.edu.vn"
+          hint="Giới hạn tối đa 5 yêu cầu mỗi phút để đảm bảo an toàn."
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          error={emailErr}
+          disabled={isSubmitting}
+        />
+        <AuthSubmit disabled={isSubmitting}>
+          {isSubmitting ? "Đang gửi mã OTP..." : "Gửi mã xác thực OTP"}
+        </AuthSubmit>
+        <div className="text-center">
+          <AuthLink onClick={() => router.push("/login")} className="inline-flex items-center gap-1.5">
+            <ArrowLeft aria-hidden className="size-4" />
+            Quay lại đăng nhập
+          </AuthLink>
         </div>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>{step === 1 ? "Gửi mã xác thực OTP" : "Đặt lại mật khẩu mới"}</CardTitle>
-            <CardDescription>
-              {step === 1
-                ? "Giới hạn tối đa 5 yêu cầu mỗi phút để đảm bảo an toàn"
-                : `Mã OTP đã được gửi đến ${email}`}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {error && (
-              <Alert variant="destructive">
-                <AlertCircle />
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
-            {infoMessage && (
-              <Alert variant="success">
-                <CheckCircle2 />
-                <AlertDescription>{infoMessage}</AlertDescription>
-              </Alert>
-            )}
-
-            {step === 1 ? (
-              <form onSubmit={handleSendOtp} noValidate className="space-y-4">
-                <div className="space-y-1.5">
-                  <Label htmlFor="email" required>
-                    Email tài khoản
-                  </Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    placeholder="sv@dthu.edu.vn"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    disabled={isSubmitting}
-                  />
-                </div>
-
-                <Button type="submit" className="w-full" disabled={isSubmitting}>
-                  <Mail />
-                  {isSubmitting ? "Đang gửi OTP..." : "Gửi mã OTP"}
-                </Button>
-              </form>
-            ) : (
-              <form onSubmit={handleResetPassword} noValidate className="space-y-4">
-                <div className="space-y-1.5">
-                  <Label htmlFor="otpCode" required>
-                    Mã OTP (6 chữ số)
-                  </Label>
-                  <Input
-                    id="otpCode"
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    placeholder="Nhập 6 chữ số OTP"
-                    value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value)}
-                    disabled={isSubmitting}
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="newPassword" required>
-                    Mật khẩu mới
-                  </Label>
-                  <Input
-                    id="newPassword"
-                    type="password"
-                    placeholder="Nhập mật khẩu mới"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    disabled={isSubmitting}
-                  />
-                  <ul className="mt-2 space-y-1 rounded-md border border-border bg-secondary p-2.5 text-caption">
-                    {checks.map((item) => (
-                      <li
-                        key={item.label}
-                        className={item.ok ? "text-success font-medium" : "text-muted-foreground"}
-                      >
-                        {item.ok ? "✓" : "•"} {item.label}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="confirmNewPassword" required>
-                    Xác nhận mật khẩu mới
-                  </Label>
-                  <Input
-                    id="confirmNewPassword"
-                    type="password"
-                    placeholder="Nhập lại mật khẩu mới"
-                    value={confirmNewPassword}
-                    onChange={(e) => setConfirmNewPassword(e.target.value)}
-                    disabled={isSubmitting}
-                  />
-                </div>
-
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="sm:w-1/3"
-                    onClick={() => setStep(1)}
-                    disabled={isSubmitting}
-                  >
-                    Quay lại
-                  </Button>
-                  <Button type="submit" className="sm:w-2/3" disabled={isSubmitting}>
-                    {isSubmitting ? "Đang xử lý..." : "Đặt lại mật khẩu"}
-                  </Button>
-                </div>
-              </form>
-            )}
-          </CardContent>
-        </Card>
-
-        <div className="text-center text-caption text-muted-foreground">
-          <Link href="/login" className="font-semibold text-primary hover:underline">
-            ← Quay lại Đăng nhập
-          </Link>
-        </div>
-      </div>
-    </main>
+      </form>
+    </AuthLayout>
   )
 }

@@ -17,6 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
+import { Textarea } from "@/components/ui/textarea"
 
 interface AttendanceButtonPanelProps {
   activityId: string
@@ -209,12 +210,12 @@ export function AttendanceButtonPanel({ activityId, activityTitle }: AttendanceB
   }
 
   return (
-    <Card className="w-full border-border bg-card">
+    <Card className="w-full border-brand-blue/15 bg-brand-white">
       <CardHeader className="space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="text-base font-bold flex items-center gap-2">
-            <MapPin className="size-4 text-primary" />
-            Điểm danh GPS thông minh
+          <CardTitle className="flex items-center gap-2 text-brand-blue">
+            <MapPin className="size-4 shrink-0 text-brand-sky" aria-hidden />
+            Điểm danh GPS
           </CardTitle>
           {activeSession ? (
             <Badge variant="success">Đang mở điểm danh</Badge>
@@ -340,13 +341,12 @@ export function AttendanceButtonPanel({ activityId, activityTitle }: AttendanceB
             <form onSubmit={(e) => void handleSubmitAppeal(e)} className="space-y-3 rounded-md border border-border p-3">
               <div className="space-y-1.5">
                 <Label htmlFor="appeal-reason">Giải trình lý do</Label>
-                <textarea
+                <Textarea
                   id="appeal-reason"
                   rows={3}
                   value={appealReason}
                   onChange={(e) => setAppealReason(e.target.value)}
                   placeholder="Ví dụ: Có tham gia đầy đủ nhưng điện thoại lỗi GPS / hết pin quên bấm điểm danh..."
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                 />
               </div>
 

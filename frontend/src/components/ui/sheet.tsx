@@ -42,9 +42,9 @@ export function SheetContent({
         {!hideClose && (
           <SheetPrimitive.Close
             data-slot="sheet-close"
-            className="absolute top-[15px] right-4 inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-sidebar-foreground transition-colors duration-[120ms] outline-none hover:bg-sidebar-accent focus-visible:shadow-focus"
+            className="absolute top-3 right-3 inline-flex size-9 cursor-pointer items-center justify-center rounded-full text-current/80 transition-colors duration-[120ms] outline-none hover:bg-muted/60 hover:text-current focus-visible:shadow-focus"
           >
-            <X className="size-4" />
+            <X className="size-4" aria-hidden />
             <span className="sr-only">{labels.close}</span>
           </SheetPrimitive.Close>
         )}
@@ -59,5 +59,5 @@ export function SheetTitle({ className, ...props }: React.ComponentProps<typeof 
   return <SheetPrimitive.Title className={cn("text-lead leading-tight font-bold", className)} {...props} />
 }
 export function SheetDescription({ className, ...props }: React.ComponentProps<typeof SheetPrimitive.Description>) {
-  return <SheetPrimitive.Description className={cn("text-xs opacity-80", className)} {...props} />
+  return <SheetPrimitive.Description className={cn("text-small leading-relaxed text-muted-foreground", className)} {...props} />
 }

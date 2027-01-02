@@ -5,7 +5,11 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: false,
   reactCompiler: true,
+  images: {
+    formats: ["image/avif", "image/webp"],
+  },
   experimental: {
+    optimizePackageImports: ["lucide-react", "date-fns"],
     instantInsights: {
       validationLevel: "manual-warning",
     },
