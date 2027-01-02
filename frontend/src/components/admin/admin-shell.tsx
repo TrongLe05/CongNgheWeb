@@ -3,7 +3,7 @@
 import * as React from "react"
 import Image from "next/image"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import {
   BarChart3,
   CalendarCheck2,
@@ -12,182 +12,385 @@ import {
   Home,
   LayoutDashboard,
   LogOut,
-  Menu,
+  Moon,
   ScrollText,
   ShieldAlert,
   ShieldCheck,
+  Sun,
+  User,
   Users,
 } from "lucide-react"
 import { useAuth } from "@/contexts/auth-context"
-import { cn } from "@/lib/utils"
-import { UserAccountMenu } from "@/components/layout/user-account-menu"
+import { AppLayout, type AppLayoutGroup, type AppLayoutShortcut } from "@/components/blocks/app-layout"
+import { NotificationBell } from "@/components/notifications/notification-bell"
 import { Badge } from "@/components/ui/badge"
+import { PageBreadcrumb, type BreadcrumbItem } from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card"
+import {
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu"
+import { Skeleton } from "@/components/ui/skeleton"
 
-interface AdminNavItem {
+const THEME_STORAGE_KEY = "ctxh_theme"
+const THEME_EVENT = "ctxh-theme-change"
+
+function subscribeTheme(onStoreChange: () => void) {
+  if (typeof window === "undefined") return () => {}
+  const handler = () => onStoreChange()
+  window.addEventListener(THEME_EVENT, handler)
+  window.addEventListener("storage", handler)
+  return () => {
+    window.removeEventListener(THEME_EVENT, handler)
+    window.removeEventListener("storage", handler)
+  }
+}
+
+function getThemeSnapshot(): boolean {
+  if (typeof window === "undefined") return false
+  const saved = window.localStorage.getItem(THEME_STORAGE_KEY)
+  return saved === "dark" || (saved === null && document.documentElement.classList.contains("dark"))
+}
+
+function getServerThemeSnapshot(): boolean {
+  return false
+}
+
+function getInitials(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return "QT"
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+}
+
+function getHandle(email: string, studentCode: string | null): string {
+  if (studentCode && studentCode.trim()) return `@${studentCode.trim()}`
+  const localPart = email.split("@")[0]?.trim()
+  return localPart ? `@${localPart}` : "@admin"
+}
+
+interface AdminRouteConfig {
+  id: string
   label: string
   href: string
-  icon: React.ComponentType<{ className?: string }>
+  icon: React.ReactNode
   section?: string
+  children?: { label: string; href: string }[]
   requiredAnyPermissions?: string[]
 }
 
-const ADMIN_NAV_ITEMS: AdminNavItem[] = [
+const ADMIN_ROUTES: AdminRouteConfig[] = [
   {
+    id: "dashboard",
     label: "Tổng quan",
     href: "/admin",
-    icon: LayoutDashboard,
-    section: "Bảng điều khiển",
+    icon: <LayoutDashboard />,
   },
+  // 1. Chu trình vận hành CTXH: Tổ chức hoạt động -> Điểm danh & khiếu nại -> Báo cáo tích lũy
   {
-    label: "Hoạt động",
+    id: "activities",
+    label: "Quản lý hoạt động",
     href: "/admin/activities",
-    icon: CalendarCheck2,
+    icon: <CalendarCheck2 />,
     section: "Nghiệp vụ CTXH",
     requiredAnyPermissions: ["activities.create", "activities.manage", "activities.approve"],
   },
   {
-    label: "Điểm danh",
+    id: "attendance",
+    label: "Điểm danh & Khiếu nại",
     href: "/admin/attendance",
-    icon: ClipboardList,
+    icon: <ClipboardList />,
     section: "Nghiệp vụ CTXH",
     requiredAnyPermissions: ["attendance.manage"],
   },
   {
-    label: "Báo cáo",
+    id: "reports",
+    label: "Báo cáo tích lũy",
     href: "/admin/reports",
-    icon: BarChart3,
+    icon: <BarChart3 />,
     section: "Nghiệp vụ CTXH",
     requiredAnyPermissions: ["reports.view", "reports.export"],
   },
+  // 2. Nền tảng tổ chức: Danh mục đào tạo/CTXH (tách 5 trang riêng) -> Tài khoản người dùng
   {
-    label: "Tài khoản",
-    href: "/admin/users",
-    icon: Users,
-    section: "Hệ thống",
-    requiredAnyPermissions: ["users.manage", "users.import"],
+    id: "catalogs",
+    label: "Danh mục hệ thống",
+    href: "/admin/catalogs/faculties",
+    icon: <FolderTree />,
+    section: "Danh mục & Nhân sự",
+    requiredAnyPermissions: ["catalogs.manage"],
+    children: [
+      { label: "Khoa", href: "/admin/catalogs/faculties" },
+      { label: "Khóa học", href: "/admin/catalogs/cohorts" },
+      { label: "Lớp", href: "/admin/catalogs/classes" },
+      { label: "Học kỳ / Năm học", href: "/admin/catalogs/semesters" },
+      { label: "Loại hoạt động", href: "/admin/catalogs/categories" },
+    ],
   },
   {
-    label: "Vai trò & Quyền",
+    id: "users",
+    label: "Quản lý tài khoản",
+    href: "/admin/users",
+    icon: <Users />,
+    section: "Danh mục & Nhân sự",
+    requiredAnyPermissions: ["users.manage", "users.import"],
+  },
+  // 3. Quản trị bảo mật & kiểm toán: Phân quyền RBAC -> Nhật ký truy vết
+  {
+    id: "roles",
+    label: "Vai trò & Phân quyền",
     href: "/admin/roles",
-    icon: ShieldCheck,
-    section: "Hệ thống",
+    icon: <ShieldCheck />,
+    section: "Phân quyền & Giám sát",
     requiredAnyPermissions: ["roles.manage"],
   },
   {
-    label: "Danh mục",
-    href: "/admin/catalogs",
-    icon: FolderTree,
-    section: "Hệ thống",
-    requiredAnyPermissions: ["catalogs.manage"],
-  },
-  {
-    label: "Nhật ký",
+    id: "audit-logs",
+    label: "Nhật ký hệ thống",
     href: "/admin/audit-logs",
-    icon: ScrollText,
-    section: "Hệ thống",
+    icon: <ScrollText />,
+    section: "Phân quyền & Giám sát",
     requiredAnyPermissions: ["audit.view"],
   },
 ]
 
-function AdminSidebarNav({
-  items,
-  pathname,
-  onNavigate,
-}: {
-  items: AdminNavItem[]
-  pathname: string
-  onNavigate?: () => void
-}) {
-  return (
-    <nav aria-label="Chức năng quản trị" className="flex-1 space-y-0.5 overflow-y-auto p-3">
-      {items.map((item, idx) => {
-        const Icon = item.icon
-        const isActive =
-          item.href === "/admin"
-            ? pathname === "/admin"
-            : pathname.startsWith(item.href)
-        const showSection = item.section && item.section !== items[idx - 1]?.section
-
-        return (
-          <React.Fragment key={item.href}>
-            {showSection && (
-              <div
-                className={cn(
-                  "px-3 pb-1 text-micro font-bold tracking-wider text-sidebar-foreground/60 uppercase",
-                  idx > 0 && "pt-3",
-                )}
-              >
-                {item.section}
-              </div>
-            )}
-            <Link
-              href={item.href}
-              onClick={onNavigate}
-              aria-current={isActive ? "page" : undefined}
-              className={cn(
-                "relative flex items-center gap-2.5 rounded-md px-3 py-2 text-control font-medium transition-colors",
-                isActive
-                  ? "bg-sidebar-primary text-sidebar-primary-foreground"
-                  : "text-sidebar-foreground hover:bg-white/[0.07] hover:text-white",
-              )}
-            >
-              {isActive && (
-                <span
-                  aria-hidden
-                  className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-sidebar-ring"
-                />
-              )}
-              <Icon className="size-4 shrink-0" />
-              <span className="truncate">{item.label}</span>
-            </Link>
-          </React.Fragment>
-        )
-      })}
-    </nav>
-  )
-}
+const ADMIN_LOADING_SKELETON = (
+  <div className="flex h-dvh bg-frame">
+    <div className="hidden w-64 shrink-0 border-r border-sidebar-border bg-sidebar p-4 lg:flex lg:flex-col lg:gap-3">
+      <Skeleton className="h-9 w-40 bg-white/10" />
+      <Skeleton className="h-8 w-full bg-white/10" />
+      <div className="mt-4 space-y-2">
+        <Skeleton className="h-8 w-full bg-white/10" />
+        <Skeleton className="h-8 w-full bg-white/10" />
+        <Skeleton className="h-8 w-3/4 bg-white/10" />
+      </div>
+    </div>
+    <main id="main-content" tabIndex={-1} className="flex flex-1 flex-col outline-none">
+      <h1 className="sr-only">Đang tải không gian quản trị CTXH</h1>
+      <div className="flex h-14 items-center justify-between border-b border-border bg-card px-6">
+        <Skeleton className="h-5 w-48" />
+        <Skeleton className="size-8 rounded-full" />
+      </div>
+      <div className="grid flex-1 grid-cols-1 gap-4 p-6 sm:grid-cols-2 lg:grid-cols-4">
+        <Skeleton className="h-28 rounded-xl" />
+        <Skeleton className="h-28 rounded-xl" />
+        <Skeleton className="h-28 rounded-xl" />
+        <Skeleton className="h-28 rounded-xl" />
+      </div>
+    </main>
+  </div>
+)
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
+  const router = useRouter()
   const { user, isLoading, isAuthenticated, canAccessAdmin, hasAnyPermission, logout } = useAuth()
-  const [drawerOpen, setDrawerOpen] = React.useState(false)
 
-  const visibleNavItems = React.useMemo(
+  const dark = React.useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerThemeSnapshot)
+
+  React.useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark)
+  }, [dark])
+
+  const handleToggleTheme = React.useCallback(() => {
+    if (typeof window === "undefined") return
+    const next = !getThemeSnapshot()
+    document.documentElement.classList.toggle("dark", next)
+    window.localStorage.setItem(THEME_STORAGE_KEY, next ? "dark" : "light")
+    window.dispatchEvent(new Event(THEME_EVENT))
+  }, [])
+
+  const handleNavigate = React.useCallback(
+    (to: string) => {
+      router.push(to)
+    },
+    [router],
+  )
+
+  const navGroups = React.useMemo<AppLayoutGroup[]>(
     () =>
-      ADMIN_NAV_ITEMS.filter(
+      ADMIN_ROUTES.filter(
         (item) => !item.requiredAnyPermissions || hasAnyPermission(item.requiredAnyPermissions),
-      ),
+      ).map((item) => ({
+        id: item.id,
+        label: item.label,
+        icon: item.icon,
+        section: item.section,
+        items: item.children
+          ? item.children.map((c) => ({ label: c.label, to: c.href }))
+          : [{ label: item.label, to: item.href }],
+      })),
     [hasAnyPermission],
   )
 
-  const activeNavLabel = React.useMemo(() => {
-    const matched = ADMIN_NAV_ITEMS.find((item) =>
-      item.href === "/admin" ? pathname === "/admin" : pathname.startsWith(item.href),
-    )
-    return matched?.label ?? "Không gian Quản trị"
-  }, [pathname])
+  const shortcuts = React.useMemo<AppLayoutShortcut[]>(() => {
+    const list: AppLayoutShortcut[] = []
+    if (hasAnyPermission(["activities.create", "activities.manage", "activities.approve"])) {
+      list.push({ to: "/admin/activities", label: "Hoạt động", icon: <CalendarCheck2 /> })
+    }
+    if (hasAnyPermission(["attendance.manage"])) {
+      list.push({ to: "/admin/attendance", label: "Điểm danh", icon: <ClipboardList /> })
+    }
+    if (hasAnyPermission(["reports.view", "reports.export"])) {
+      list.push({ to: "/admin/reports", label: "Báo cáo", icon: <BarChart3 /> })
+    }
+    list.push({ to: "/", label: "Cổng công khai", icon: <Home /> })
+    return list
+  }, [hasAnyPermission])
+
+  const isKnownRoute = React.useCallback((route: string) => route.startsWith("/admin"), [])
+
+  const resolveRouteTitle = React.useCallback((route: string) => {
+    for (const r of ADMIN_ROUTES) {
+      if (r.children) {
+        const child = r.children.find((c) => c.href === route)
+        if (child) return child.label
+      }
+      if (r.href === route) return r.label
+    }
+    if (route.includes("/registrations")) return "Danh sách đăng ký"
+    const prefix = ADMIN_ROUTES.find((r) => r.href !== "/admin" && route.startsWith(r.href))
+    return prefix?.label ?? "Quản trị CTXH"
+  }, [])
+
+  React.useEffect(() => {
+    const title = resolveRouteTitle(pathname)
+    document.title = `${title} | Quản trị CTXH — DTHU`
+  }, [pathname, resolveRouteTitle])
+
+  const breadcrumbs = React.useMemo<BreadcrumbItem[]>(() => {
+    if (pathname === "/admin") return []
+    const crumbs: BreadcrumbItem[] = [{ label: "Tổng quan", href: "/admin" }]
+    for (const r of ADMIN_ROUTES) {
+      if (r.children) {
+        const child = r.children.find((c) => c.href === pathname)
+        if (child) {
+          crumbs.push({ label: r.label, href: r.href })
+          crumbs.push({ label: child.label })
+          return crumbs
+        }
+      }
+      if (r.href === pathname) {
+        crumbs.push({ label: r.label })
+        return crumbs
+      }
+    }
+    if (pathname.includes("/registrations")) {
+      crumbs.push({ label: "Quản lý hoạt động", href: "/admin/activities" })
+      crumbs.push({ label: "Danh sách đăng ký" })
+      return crumbs
+    }
+    crumbs.push({ label: resolveRouteTitle(pathname) })
+    return crumbs
+  }, [pathname, resolveRouteTitle])
+
+  const shellUser = React.useMemo(
+    () => ({
+      name: user?.fullName ?? "Quản trị viên",
+      username: user ? getHandle(user.email, user.studentCode) : "@admin",
+      initials: user ? getInitials(user.fullName) : "QT",
+    }),
+    [user],
+  )
+
+  const brandCompact = React.useMemo(
+    () => (
+      <Link href="/admin" aria-label="Quản trị CTXH" className="inline-flex items-center justify-center">
+        <Image
+          src="/logokonen.png"
+          alt="Logo Trường Đại học Đồng Tháp"
+          width={34}
+          height={34}
+          priority
+          className="size-8 shrink-0 rounded-full border border-border bg-white object-contain p-0.5"
+        />
+      </Link>
+    ),
+    [],
+  )
+
+  const brandWide = React.useMemo(
+    () => (
+      <Link href="/admin" className="flex min-w-0 items-center gap-2.5 no-underline">
+        <Image
+          src="/logokonen.png"
+          alt="Logo Trường Đại học Đồng Tháp"
+          width={34}
+          height={34}
+          priority
+          className="size-8 shrink-0 rounded-full border border-border bg-white object-contain p-0.5"
+        />
+        <span className="min-w-0 leading-tight">
+          <span className="block truncate text-control font-bold text-primary">Quản trị CTXH</span>
+          <span className="block truncate text-micro text-subtle-foreground">ĐH Đồng Tháp</span>
+        </span>
+      </Link>
+    ),
+    [],
+  )
+
+  const toolbar = React.useMemo(
+    () => (
+      <div className="flex items-center gap-2 pr-1">
+        <div className="hidden items-center gap-1.5 xl:flex">
+          {user?.roles.map((role) => (
+            <Badge key={role} variant="info">
+              {role}
+            </Badge>
+          ))}
+        </div>
+        <NotificationBell tone="light" />
+      </div>
+    ),
+    [user?.roles],
+  )
+
+  const userMenu = React.useMemo(
+    () => (
+      <>
+        <DropdownMenuLabel className="truncate">{user?.fullName ?? "Quản trị viên"}</DropdownMenuLabel>
+        <DropdownMenuItem onSelect={() => router.push("/profile")}>
+          <User />
+          Thông tin cá nhân
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => router.push("/profile#bao-mat")}>
+          <ShieldCheck />
+          Bảo mật tài khoản
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={handleToggleTheme}>
+          {dark ? <Sun /> : <Moon />}
+          {dark ? "Giao diện sáng" : "Giao diện tối"}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => router.push("/")}>
+          <Home />
+          Về cổng công khai
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onSelect={() => void logout()}>
+          <LogOut />
+          Đăng xuất
+        </DropdownMenuItem>
+      </>
+    ),
+    [user?.fullName, router, handleToggleTheme, dark, logout],
+  )
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-frame text-muted-foreground">
-        Đang kiểm tra quyền truy cập...
-      </div>
-    )
+    return ADMIN_LOADING_SKELETON
   }
 
   if (!isAuthenticated || !canAccessAdmin) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-frame px-4 py-10">
+      <main id="main-content" tabIndex={-1} className="flex min-h-screen items-center justify-center bg-frame px-4 py-10 outline-none">
         <Card className="w-full max-w-[440px]">
           <CardHeader className="flex-col items-start gap-2">
             <Badge variant="destructive">403 Forbidden</Badge>
-            <CardTitle className="flex items-center gap-2">
-              <ShieldAlert className="size-5 text-destructive" />
+            <h1 className="m-0 flex items-center gap-2 text-title leading-snug font-bold text-foreground">
+              <ShieldAlert className="size-5 shrink-0 text-destructive" aria-hidden />
               Không có quyền truy cập trang Quản trị
-            </CardTitle>
+            </h1>
             <CardDescription>
               Khu vực này chỉ dành cho Quản trị viên, Ban tổ chức và Cán bộ Khoa được phân quyền.
             </CardDescription>
@@ -195,7 +398,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <CardContent className="flex flex-wrap gap-2">
             <Button asChild>
               <Link href="/">
-                <Home />
+                <Home aria-hidden />
                 Về Trang chủ
               </Link>
             </Button>
@@ -211,130 +414,25 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen flex bg-frame text-foreground">
-      {/* Desktop Fixed Sidebar — Flat solid --sidebar color */}
-      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:flex-col lg:shrink-0 border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
-        <div className="flex h-16 items-center gap-2.5 border-b border-sidebar-border px-4">
-          <Image
-            src="/logokonen.png"
-            alt="Logo Trường Đại học Đồng Tháp"
-            width={32}
-            height={32}
-            priority
-            className="size-8 shrink-0 rounded-full bg-white object-contain p-0.5"
-          />
-          <div className="min-w-0">
-            <p className="truncate text-control font-bold text-white">Quản trị CTXH</p>
-            <p className="truncate text-micro text-sidebar-foreground/80">Trường Đại học Đồng Tháp</p>
-          </div>
-        </div>
-
-        <AdminSidebarNav items={visibleNavItems} pathname={pathname} />
-
-        <div className="border-t border-sidebar-border p-3 space-y-2">
-          <Button
-            asChild
-            size="sm"
-            variant="ghost"
-            className="w-full justify-start text-sidebar-foreground hover:bg-sidebar-accent hover:text-white"
-          >
-            <Link href="/">
-              <Home />
-              Về Trang chủ
-            </Link>
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => void logout()}
-            className="w-full justify-start text-sidebar-foreground hover:bg-sidebar-accent hover:text-white"
-          >
-            <LogOut />
-            Đăng xuất
-          </Button>
-        </div>
-      </aside>
-
-      {/* Mobile Drawer Sidebar */}
-      <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-        <SheetContent side="left" className="bg-sidebar text-sidebar-foreground border-sidebar-border p-0">
-          <SheetHeader>
-            <SheetTitle className="text-white">Quản trị CTXH</SheetTitle>
-            <SheetDescription className="text-sidebar-foreground/80">
-              Trường Đại học Đồng Tháp
-            </SheetDescription>
-          </SheetHeader>
-          <AdminSidebarNav
-            items={visibleNavItems}
-            pathname={pathname}
-            onNavigate={() => setDrawerOpen(false)}
-          />
-          <div className="mt-auto border-t border-sidebar-border p-3 space-y-2">
-            <Button
-              asChild
-              size="sm"
-              variant="ghost"
-              className="w-full justify-start text-sidebar-foreground hover:bg-sidebar-accent hover:text-white"
-            >
-              <Link href="/" onClick={() => setDrawerOpen(false)}>
-                <Home />
-                Về Trang chủ
-              </Link>
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setDrawerOpen(false)
-                void logout()
-              }}
-              className="w-full justify-start text-sidebar-foreground hover:bg-sidebar-accent hover:text-white"
-            >
-              <LogOut />
-              Đăng xuất
-            </Button>
-          </div>
-        </SheetContent>
-      </Sheet>
-
-      {/* Main Workspace */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-chrome-top flex h-14 items-center justify-between gap-4 border-b border-border bg-card px-4 shadow-[0_10px_10px_-10px_rgba(33,35,38,0.1)] lg:px-6">
-          <div className="flex items-center gap-3 min-w-0">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              className="lg:hidden"
-              onClick={() => setDrawerOpen(true)}
-              aria-label="Mở menu quản trị"
-            >
-              <Menu />
-            </Button>
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="hidden sm:inline text-caption font-medium text-subtle-foreground">
-                Quản trị CTXH /
-              </span>
-              <h1 className="truncate text-lead font-bold text-foreground">
-                {activeNavLabel}
-              </h1>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="hidden md:flex items-center gap-1.5">
-              {user?.roles.map((role) => (
-                <Badge key={role} variant="info">
-                  {role}
-                </Badge>
-              ))}
-            </div>
-            <UserAccountMenu tone="light" showHomeLink />
-          </div>
-        </header>
-
-        <main className="flex-1 p-4 lg:p-6">{children}</main>
-      </div>
-    </div>
+    <AppLayout
+      nav={navGroups}
+      route={pathname}
+      onNavigate={handleNavigate}
+      shortcuts={shortcuts}
+      homeRoute="/admin"
+      homeIcon={<LayoutDashboard />}
+      isKnown={isKnownRoute}
+      routeTitle={resolveRouteTitle}
+      defaultMenuExpanded
+      brand={brandCompact}
+      brandWide={brandWide}
+      user={shellUser}
+      toolbar={toolbar}
+      userMenu={userMenu}
+      searchPlaceholder="Tìm chức năng quản trị..."
+    >
+      {breadcrumbs.length > 0 && <PageBreadcrumb items={breadcrumbs} className="mb-2" />}
+      {children}
+    </AppLayout>
   )
 }

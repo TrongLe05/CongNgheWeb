@@ -44,13 +44,21 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
 import { DateRangePicker, type DateRange } from "@/components/ui/date-picker"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { EmptyState } from "@/components/ui/empty-state"
 import { FileUpload, type FileUploadItem } from "@/components/ui/file-upload"
-import { PageHead } from "@/components/ui/page-chrome"
-import { DateTimePicker, TimePicker } from "@/components/ui/time-picker"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { NativeSelect } from "@/components/ui/native-select"
+import { PageHead } from "@/components/ui/page-chrome"
 import { Separator } from "@/components/ui/separator"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Textarea } from "@/components/ui/textarea"
+import { DateTimePicker, TimePicker } from "@/components/ui/time-picker"
 
 interface ActivityFormState {
   title: string
@@ -609,22 +617,20 @@ export default function AdminActivitiesPage() {
 
               <div className="space-y-1.5 md:col-span-2">
                 <Label htmlFor="act-desc">Mô tả</Label>
-                <textarea
+                <Textarea
                   id="act-desc"
                   rows={3}
                   value={form.description}
                   onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
-                  className="w-full rounded-md border border-input bg-card px-3 py-2 text-small text-foreground"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <Label htmlFor="act-faculty">Khoa phụ trách</Label>
-                <select
+                <NativeSelect
                   id="act-faculty"
                   value={form.facultyId}
                   onChange={(e) => setForm((p) => ({ ...p, facultyId: e.target.value }))}
-                  className="h-9 w-full rounded-md border border-input bg-card px-3 text-small text-foreground"
                 >
                   <option value="">Cấp Trường / Đơn vị ngoài</option>
                   {faculties.map((f) => (
@@ -632,7 +638,7 @@ export default function AdminActivitiesPage() {
                       {f.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
 
               <div className="space-y-1.5">
@@ -646,12 +652,11 @@ export default function AdminActivitiesPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="act-semester">Học kỳ *</Label>
-                <select
+                <Label htmlFor="act-semester" required>Học kỳ</Label>
+                <NativeSelect
                   id="act-semester"
                   value={form.semesterId}
                   onChange={(e) => setForm((p) => ({ ...p, semesterId: e.target.value }))}
-                  className="h-9 w-full rounded-md border border-input bg-card px-3 text-small text-foreground"
                 >
                   <option value="">-- Chọn học kỳ --</option>
                   {semesters.map((s) => (
@@ -659,16 +664,15 @@ export default function AdminActivitiesPage() {
                       {s.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="act-category">Loại hoạt động *</Label>
-                <select
+                <Label htmlFor="act-category" required>Loại hoạt động</Label>
+                <NativeSelect
                   id="act-category"
                   value={form.categoryId}
                   onChange={(e) => setForm((p) => ({ ...p, categoryId: e.target.value }))}
-                  className="h-9 w-full rounded-md border border-input bg-card px-3 text-small text-foreground"
                 >
                   <option value="">-- Chọn loại hoạt động --</option>
                   {categories.map((c) => (
@@ -676,7 +680,7 @@ export default function AdminActivitiesPage() {
                       {c.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
 
               <div className="space-y-2">
@@ -877,18 +881,17 @@ export default function AdminActivitiesPage() {
 
             {/* Mandatory & Target Scope */}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              <label className="flex items-center gap-2 text-small font-medium">
-                <input
-                  type="checkbox"
+              <label className="flex cursor-pointer items-center gap-2 text-small font-medium">
+                <Checkbox
                   checked={form.isMandatory}
-                  onChange={(e) => setForm((p) => ({ ...p, isMandatory: e.target.checked }))}
+                  onCheckedChange={(v) => setForm((p) => ({ ...p, isMandatory: Boolean(v) }))}
                 />
                 Hoạt động bắt buộc (tự động gán SV)
               </label>
 
               <div className="space-y-1.5">
                 <Label htmlFor="act-scope-type">Đối tượng áp dụng</Label>
-                <select
+                <NativeSelect
                   id="act-scope-type"
                   value={form.targetScopeType}
                   onChange={(e) =>
@@ -898,13 +901,12 @@ export default function AdminActivitiesPage() {
                       targetScopeValues: "",
                     }))
                   }
-                  className="h-9 w-full rounded-md border border-input bg-card px-3 text-small text-foreground"
                 >
                   <option value="SCHOOL">Toàn trường</option>
                   <option value="FACULTY">Theo Khoa</option>
                   <option value="COHORT">Theo Khóa</option>
                   <option value="CLASS">Theo Lớp</option>
-                </select>
+                </NativeSelect>
               </div>
 
               {form.targetScopeType !== "SCHOOL" && (() => {
@@ -963,11 +965,9 @@ export default function AdminActivitiesPage() {
                                   : "border-border bg-background text-foreground hover:bg-secondary"
                               }`}
                             >
-                              <input
-                                type="checkbox"
+                              <Checkbox
                                 checked={checked}
-                                onChange={() => toggleScopeValue(opt.value)}
-                                className="accent-primary"
+                                onCheckedChange={() => toggleScopeValue(opt.value)}
                               />
                               <span className="min-w-0 flex-1 truncate">{opt.label}</span>
                               {opt.sub && (
@@ -1044,7 +1044,7 @@ export default function AdminActivitiesPage() {
                 return (
                   <div key={index} className="space-y-3 rounded-md border border-border bg-secondary/30 p-3">
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-[150px_1fr_auto]">
-                      <select
+                      <NativeSelect
                         aria-label="Loại đối tượng ưu tiên"
                         value={rule.ruleType}
                         onChange={(e) =>
@@ -1058,15 +1058,14 @@ export default function AdminActivitiesPage() {
                             return { ...p, whitelists: next }
                           })
                         }
-                        className="h-9 rounded-md border border-input bg-card px-2.5 text-small text-foreground"
                       >
                         <option value="COHORT">Khóa học</option>
                         <option value="FACULTY">Khoa</option>
                         <option value="ROLE">Vai trò</option>
                         <option value="USER">Người dùng</option>
-                      </select>
+                      </NativeSelect>
 
-                      <select
+                      <NativeSelect
                         aria-label="Chọn giá trị đối tượng ưu tiên"
                         value={rule.targetValue}
                         onChange={(e) =>
@@ -1076,7 +1075,6 @@ export default function AdminActivitiesPage() {
                             return { ...p, whitelists: next }
                           })
                         }
-                        className="h-9 w-full min-w-0 rounded-md border border-input bg-card px-2.5 text-small text-foreground"
                       >
                         <option value="">
                           {rule.ruleType === "COHORT"
@@ -1092,7 +1090,7 @@ export default function AdminActivitiesPage() {
                             {opt.label}
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
 
                       <Button
                         type="button"
@@ -1128,14 +1126,13 @@ export default function AdminActivitiesPage() {
                         />
                       </div>
 
-                      <label className="flex h-9 items-center gap-1.5 text-small font-medium whitespace-nowrap">
-                        <input
-                          type="checkbox"
+                      <label className="flex h-9 cursor-pointer items-center gap-1.5 text-small font-medium whitespace-nowrap">
+                        <Checkbox
                           checked={rule.isSeparateQuota}
-                          onChange={(e) =>
+                          onCheckedChange={(v) =>
                             setForm((p) => {
                               const next = [...p.whitelists]
-                              next[index] = { ...next[index], isSeparateQuota: e.target.checked }
+                              next[index] = { ...next[index], isSeparateQuota: Boolean(v) }
                               return { ...p, whitelists: next }
                             })
                           }
@@ -1187,117 +1184,102 @@ export default function AdminActivitiesPage() {
         </div>
       )}
 
-      {actionDialog && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="activity-action-modal-title"
-        >
-          <Card className="w-full max-w-md bg-card shadow-xl">
-            <CardHeader className="flex flex-row items-start justify-between gap-3 border-b border-border py-4">
-              <div>
-                <CardTitle id="activity-action-modal-title">
-                  {actionDialog.type === "cancel"
-                    ? "Xác nhận hủy hoạt động"
-                    : actionDialog.type === "reject"
-                      ? "Từ chối duyệt hoạt động"
-                      : "Xác nhận xóa hoạt động"}
-                </CardTitle>
-                <CardDescription className="mt-1">
-                  {actionDialog.activity.title}
-                </CardDescription>
+      <Dialog
+        open={actionDialog !== null}
+        onOpenChange={(open) => {
+          if (!open && !actionSubmitting) setActionDialog(null)
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {actionDialog?.type === "cancel"
+                ? "Xác nhận hủy hoạt động"
+                : actionDialog?.type === "reject"
+                  ? "Từ chối duyệt hoạt động"
+                  : "Xác nhận xóa hoạt động"}
+            </DialogTitle>
+            <DialogDescription>{actionDialog?.activity.title}</DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            {actionError && (
+              <Alert variant="destructive">
+                <AlertDescription>{actionError}</AlertDescription>
+              </Alert>
+            )}
+
+            {actionDialog?.type === "delete" ? (
+              <p className="text-small text-muted-foreground">
+                Bạn có chắc chắn muốn xóa vĩnh viễn hoạt động{" "}
+                <span className="font-semibold text-foreground">&ldquo;{actionDialog.activity.title}&rdquo;</span>?
+                Hành động này không thể hoàn tác.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                <Label htmlFor="action-reason-input" required>
+                  {actionDialog?.type === "cancel"
+                    ? "Lý do hủy hoạt động (sẽ hủy tất cả đăng ký liên quan)"
+                    : "Lý do từ chối hoạt động"}
+                </Label>
+                <Textarea
+                  id="action-reason-input"
+                  rows={3}
+                  value={actionReason}
+                  onChange={(e) => setActionReason(e.target.value)}
+                  placeholder={
+                    actionDialog?.type === "cancel"
+                      ? "Ví dụ: Thay đổi kế hoạch do thời tiết xấu..."
+                      : "Ví dụ: Thiếu thông tin địa điểm / khung giờ..."
+                  }
+                />
               </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => setActionDialog(null)}
-                disabled={actionSubmitting}
-                aria-label="Đóng"
-              >
-                <X className="size-4" />
-              </Button>
-            </CardHeader>
-            <CardContent className="space-y-4 p-5">
-              {actionError && (
-                <Alert variant="destructive">
-                  <AlertDescription>{actionError}</AlertDescription>
-                </Alert>
-              )}
+            )}
+          </div>
 
-              {actionDialog.type === "delete" ? (
-                <p className="text-small text-muted-foreground">
-                  Bạn có chắc chắn muốn xóa vĩnh viễn hoạt động{" "}
-                  <span className="font-semibold text-foreground">&ldquo;{actionDialog.activity.title}&rdquo;</span>?
-                  Hành động này không thể hoàn tác.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  <Label htmlFor="action-reason-input">
-                    {actionDialog.type === "cancel"
-                      ? "Lý do hủy hoạt động (sẽ hủy tất cả đăng ký liên quan) *"
-                      : "Lý do từ chối hoạt động *"}
-                  </Label>
-                  <textarea
-                    id="action-reason-input"
-                    rows={3}
-                    value={actionReason}
-                    onChange={(e) => setActionReason(e.target.value)}
-                    placeholder={
-                      actionDialog.type === "cancel"
-                        ? "Ví dụ: Thay đổi kế hoạch do thời tiết xấu..."
-                        : "Ví dụ: Thiếu thông tin địa điểm / khung giờ..."
-                    }
-                    className="w-full rounded-md border border-input bg-card px-3 py-2 text-small text-foreground"
-                  />
-                </div>
-              )}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setActionDialog(null)}
+              disabled={actionSubmitting}
+            >
+              Đóng
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => void handleConfirmActionDialog()}
+              disabled={actionSubmitting}
+            >
+              {actionSubmitting
+                ? "Đang xử lý..."
+                : actionDialog?.type === "cancel"
+                  ? "Xác nhận hủy"
+                  : actionDialog?.type === "reject"
+                    ? "Xác nhận từ chối"
+                    : "Xác nhận xóa"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-              <div className="flex justify-end gap-2 pt-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setActionDialog(null)}
-                  disabled={actionSubmitting}
-                >
-                  Đóng
-                </Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  onClick={() => void handleConfirmActionDialog()}
-                  disabled={actionSubmitting}
-                >
-                  {actionSubmitting
-                    ? "Đang xử lý..."
-                    : actionDialog.type === "cancel"
-                      ? "Xác nhận hủy"
-                      : actionDialog.type === "reject"
-                        ? "Xác nhận từ chối"
-                        : "Xác nhận xóa"}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
-      {/* Tabs & Search */}
+      {/* Tabs & Search (DTHU Kit Tabs) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-lg border border-border bg-card p-1">
-          <Button type="button" size="sm" variant={tab === "all" ? "default" : "ghost"} onClick={() => setTab("all")}>
-            Tất cả
-          </Button>
-          <Button type="button" size="sm" variant={tab === "pending" ? "default" : "ghost"} onClick={() => setTab("pending")}>
-            Chờ duyệt
-          </Button>
-          <Button type="button" size="sm" variant={tab === "archived" ? "default" : "ghost"} onClick={() => setTab("archived")}>
-            <Archive />
-            Kho lưu trữ
-          </Button>
-        </div>
+        <Tabs value={tab} onValueChange={(v) => setTab(v as "all" | "pending" | "archived")}>
+          <TabsList variant="segmented">
+            <TabsTrigger value="all">Tất cả</TabsTrigger>
+            <TabsTrigger value="pending">Chờ duyệt</TabsTrigger>
+            <TabsTrigger value="archived">
+              <Archive className="size-3.5" />
+              Kho lưu trữ
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
         <Input
+          id="admin-activities-search"
+          type="search"
+          aria-label="Tìm kiếm hoạt động theo tên hoặc địa điểm"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Tìm theo tên hoặc địa điểm..."
@@ -1305,56 +1287,64 @@ export default function AdminActivitiesPage() {
         />
       </div>
 
-      {/* Table */}
-      <Card>
-        <CardContent className="p-0 overflow-x-auto">
-          <table className="w-full text-left text-small">
-            <thead className="border-b border-border bg-muted/40 text-caption uppercase text-muted-foreground">
-              <tr>
-                <th className="px-4 py-3">Hoạt động</th>
-                <th className="px-4 py-3">Trạng thái</th>
-                <th className="px-4 py-3">Ngày CTXH</th>
-                <th className="px-4 py-3">Đăng ký</th>
-                <th className="px-4 py-3 text-right">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {loading ? (
-                <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">
-                    Đang tải danh sách hoạt động...
-                  </td>
-                </tr>
-              ) : items.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">
-                    Không có hoạt động nào.
-                  </td>
-                </tr>
-              ) : (
-                items.map((item) => (
-                  <tr key={item.id} className="hover:bg-muted/20">
-                    <td className="px-4 py-3">
+      {/* Table (DTHU Kit Table) */}
+      <Card className="overflow-hidden pb-0">
+        <CardContent className="p-0">
+          {loading ? (
+            <div className="space-y-2.5 p-4">
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+            </div>
+          ) : items.length === 0 ? (
+            <EmptyState
+              icon={<ClipboardList />}
+              title="Không có hoạt động nào"
+              description="Tạo hoạt động CTXH mới hoặc thay đổi từ khóa tìm kiếm / tab trạng thái."
+            />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Hoạt động</TableHead>
+                  <TableHead>Trạng thái</TableHead>
+                  <TableHead>Ngày CTXH</TableHead>
+                  <TableHead>Đăng ký</TableHead>
+                  <TableHead className="text-right">Thao tác</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {items.map((item) => (
+                  <TableRow key={item.id}>
+                    <TableCell>
                       <Link href={`/activities/${item.id}`} className="font-semibold text-foreground hover:underline">
                         {item.title}
                       </Link>
                       <p className="text-caption text-muted-foreground">
                         {item.organizerUnitName || item.facultyName || "Cấp Trường"} · {item.locationName}
                       </p>
-                    </td>
-                    <td className="px-4 py-3">
+                    </TableCell>
+                    <TableCell>
                       <div className="flex flex-wrap gap-1">
-                        <Badge variant={item.status === "PENDING" ? "warning" : item.status === "CANCELLED" || item.status === "REJECTED" ? "destructive" : "info"}>
+                        <Badge
+                          variant={
+                            item.status === "PENDING"
+                              ? "warning"
+                              : item.status === "CANCELLED" || item.status === "REJECTED"
+                                ? "destructive"
+                                : "info"
+                          }
+                        >
                           {ACTIVITY_STATUS_LABELS[item.status] ?? item.status}
                         </Badge>
                         {item.isMandatory && <Badge variant="destructive">Bắt buộc</Badge>}
                       </div>
-                    </td>
-                    <td className="px-4 py-3 font-medium">{item.socialWorkDays.toFixed(1)}</td>
-                    <td className="px-4 py-3">
+                    </TableCell>
+                    <TableCell className="font-mono font-medium tabular-nums">{item.socialWorkDays.toFixed(1)}</TableCell>
+                    <TableCell className="font-mono tabular-nums">
                       {item.registeredCount} / {item.maxParticipants}
-                    </td>
-                    <td className="px-4 py-3">
+                    </TableCell>
+                    <TableCell>
                       <div className="flex flex-wrap justify-end gap-1.5">
                         <Button asChild size="sm" variant="outline" title="Quản lý danh sách đăng ký">
                           <Link href={`/admin/activities/${item.id}/registrations`}>
@@ -1431,12 +1421,12 @@ export default function AdminActivitiesPage() {
                           </Button>
                         )}
                       </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
         </CardContent>
       </Card>
     </div>

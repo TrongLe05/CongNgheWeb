@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { AlertTriangle, Eye, ScrollText, ShieldAlert, X } from "lucide-react"
+import { AlertTriangle, Eye, ScrollText, ShieldAlert } from "lucide-react"
 import { useAuth } from "@/contexts/auth-context"
 import { ApiError } from "@/lib/api-client"
 import { auditService, type AuditLogItem } from "@/services/audit-service"
@@ -9,9 +9,15 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { DatePicker } from "@/components/ui/date-picker"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { PageHead } from "@/components/ui/page-chrome"
+import { Pagination } from "@/components/ui/pagination"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 
 function formatJsonPretty(raw: string | null): string {
   if (!raw) return "— (Không có dữ liệu)"
@@ -20,6 +26,21 @@ function formatJsonPretty(raw: string | null): string {
   } catch {
     return raw
   }
+}
+
+function parseIsoDateOnly(value: string): Date | undefined {
+  if (!value) return undefined
+  const [y, m, d] = value.split("-").map(Number)
+  if (!y || !m || !d) return undefined
+  return new Date(y, m - 1, d)
+}
+
+function formatIsoDateOnly(date: Date | undefined): string {
+  if (!date) return ""
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, "0")
+  const d = String(date.getDate()).padStart(2, "0")
+  return `${y}-${m}-${d}`
 }
 
 export default function AdminAuditLogsPage() {
@@ -84,10 +105,10 @@ export default function AdminAuditLogsPage() {
       <Card className="max-w-lg">
         <CardHeader>
           <Badge variant="destructive" className="w-fit">403 Forbidden</Badge>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <ShieldAlert className="size-4 text-destructive" />
+          <h1 className="m-0 flex items-center gap-2 text-title font-bold text-foreground">
+            <ShieldAlert className="size-5 shrink-0 text-destructive" aria-hidden />
             Không có quyền tra cứu Nhật ký hệ thống
-          </CardTitle>
+          </h1>
           <CardDescription>
             Chức năng này yêu cầu quyền <code className="font-mono">audit.view</code>.
           </CardDescription>
@@ -136,12 +157,13 @@ export default function AdminAuditLogsPage() {
 
             <div className="space-y-1.5">
               <Label htmlFor="audit-from">Từ ngày (UTC)</Label>
-              <Input
+              <DatePicker
                 id="audit-from"
-                type="date"
-                value={fromDate}
-                onChange={(e) => {
-                  setFromDate(e.target.value)
+                aria-label="Từ ngày (UTC)"
+                placeholder="Chọn từ ngày"
+                value={parseIsoDateOnly(fromDate)}
+                onChange={(d) => {
+                  setFromDate(formatIsoDateOnly(d))
                   setPage(1)
                 }}
               />
@@ -149,12 +171,13 @@ export default function AdminAuditLogsPage() {
 
             <div className="space-y-1.5">
               <Label htmlFor="audit-to">Đến ngày (UTC)</Label>
-              <Input
+              <DatePicker
                 id="audit-to"
-                type="date"
-                value={toDate}
-                onChange={(e) => {
-                  setToDate(e.target.value)
+                aria-label="Đến ngày (UTC)"
+                placeholder="Chọn đến ngày"
+                value={parseIsoDateOnly(toDate)}
+                onChange={(d) => {
+                  setToDate(formatIsoDateOnly(d))
                   setPage(1)
                 }}
               />
@@ -177,41 +200,50 @@ export default function AdminAuditLogsPage() {
           <CardTitle className="text-base">Danh sách sự kiện ({totalCount})</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="overflow-x-auto">
-            {loading ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">Đang tải nhật ký...</p>
-            ) : items.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">Không có bản ghi nhật ký phù hợp.</p>
-            ) : (
-              <table className="w-full text-sm border-collapse">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                    <th className="py-2 pr-4">Thời gian</th>
-                    <th className="py-2 pr-4">Người thao tác</th>
-                    <th className="py-2 pr-4">Hành động</th>
-                    <th className="py-2 pr-4">Đối tượng</th>
-                    <th className="py-2 pr-4">IP</th>
-                    <th className="py-2 text-right">Chi tiết</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
+          {loading ? (
+            <div className="space-y-2.5 py-2">
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          ) : items.length === 0 ? (
+            <EmptyState
+              icon={<ScrollText />}
+              title="Không có bản ghi nhật ký phù hợp"
+              description="Thử mở rộng khoảng thời gian hoặc xóa điều kiện lọc để tra cứu thêm."
+            />
+          ) : (
+            <div className="overflow-hidden rounded-lg border border-border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Thời gian</TableHead>
+                    <TableHead>Người thao tác</TableHead>
+                    <TableHead>Hành động</TableHead>
+                    <TableHead>Đối tượng</TableHead>
+                    <TableHead>IP</TableHead>
+                    <TableHead className="text-right">Chi tiết</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {items.map((log) => (
-                    <tr key={log.id} className="hover:bg-muted/40">
-                      <td className="py-2.5 pr-4 text-xs text-muted-foreground whitespace-nowrap">
+                    <TableRow key={log.id}>
+                      <TableCell className="text-xs whitespace-nowrap text-muted-foreground">
                         {new Date(log.createdAt).toLocaleString("vi-VN")}
-                      </td>
-                      <td className="py-2.5 pr-4 font-medium">{log.actorName || log.actorId || "Hệ thống"}</td>
-                      <td className="py-2.5 pr-4">
+                      </TableCell>
+                      <TableCell className="font-medium">{log.actorName || log.actorId || "Hệ thống"}</TableCell>
+                      <TableCell>
                         <Badge variant="info">{log.action}</Badge>
-                      </td>
-                      <td className="py-2.5 pr-4 font-mono text-xs">
+                      </TableCell>
+                      <TableCell className="font-mono text-xs">
                         {log.entityName}
                         {log.entityId ? ` #${log.entityId.slice(0, 8)}` : ""}
-                      </td>
-                      <td className="py-2.5 pr-4 font-mono text-xs text-muted-foreground">
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">
                         {log.ipAddress || "—"}
-                      </td>
-                      <td className="py-2.5 text-right">
+                      </TableCell>
+                      <TableCell className="text-right">
                         <Button
                           type="button"
                           size="sm"
@@ -221,83 +253,53 @@ export default function AdminAuditLogsPage() {
                           <Eye className="size-3.5" />
                           Xem diff
                         </Button>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-
-          <div className="flex items-center justify-between pt-2 text-xs text-muted-foreground">
-            <span>
-              Trang {page} / {totalPages}
-            </span>
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Trước
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              >
-                Sau
-              </Button>
+                </TableBody>
+              </Table>
             </div>
-          </div>
+          )}
+
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between pt-2 text-xs text-muted-foreground">
+              <span>
+                Trang {page} / {totalPages}
+              </span>
+              <Pagination page={page} pageCount={totalPages} onPageChange={setPage} />
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      {/* Detail Diff Modal */}
-      {selectedLog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <Card className="w-full max-w-3xl max-h-[85vh] overflow-y-auto bg-card">
-            <CardHeader className="flex flex-row items-start justify-between gap-2">
-              <div>
-                <CardTitle className="text-base">
-                  Chi tiết thay đổi: {selectedLog.action}
-                </CardTitle>
-                <CardDescription>
-                  {selectedLog.entityName} ({selectedLog.entityId || "—"}) ·{" "}
-                  {new Date(selectedLog.createdAt).toLocaleString("vi-VN")}
-                </CardDescription>
-              </div>
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                onClick={() => setSelectedLog(null)}
-                aria-label="Đóng"
-              >
-                <X className="size-4" />
-              </Button>
-            </CardHeader>
-            <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      {/* Detail Diff Dialog (DTHU Kit Dialog) */}
+      <Dialog open={selectedLog !== null} onOpenChange={(open) => !open && setSelectedLog(null)}>
+        <DialogContent className="sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>Chi tiết thay đổi: {selectedLog?.action}</DialogTitle>
+            <DialogDescription>
+              {selectedLog?.entityName} ({selectedLog?.entityId || "—"}) ·{" "}
+              {selectedLog ? new Date(selectedLog.createdAt).toLocaleString("vi-VN") : ""}
+            </DialogDescription>
+          </DialogHeader>
+          {selectedLog && (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="space-y-1.5">
                 <p className="text-xs font-semibold text-muted-foreground">Trước thay đổi (before_data)</p>
-                <pre className="rounded-md border border-border bg-muted p-3 text-xs font-mono overflow-x-auto whitespace-pre-wrap">
+                <pre className="overflow-x-auto rounded-md border border-border bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
                   {formatJsonPretty(selectedLog.beforeData)}
                 </pre>
               </div>
               <div className="space-y-1.5">
                 <p className="text-xs font-semibold text-muted-foreground">Sau thay đổi (after_data)</p>
-                <pre className="rounded-md border border-border bg-muted p-3 text-xs font-mono overflow-x-auto whitespace-pre-wrap">
+                <pre className="overflow-x-auto rounded-md border border-border bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
                   {formatJsonPretty(selectedLog.afterData)}
                 </pre>
               </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

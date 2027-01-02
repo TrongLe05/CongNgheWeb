@@ -17,11 +17,28 @@ export function Card({ className, ...props }: React.ComponentProps<"div">) {
 export function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
   return <div data-slot="card-header" className={cn("flex flex-col gap-1 px-[18px] pt-4", className)} {...props} />
 }
-export function CardTitle({ className, ...props }: React.ComponentProps<"h3">) {
-  return <h3 data-slot="card-title" className={cn("m-0 text-emph leading-tight font-semibold tracking-[-0.01em]", className)} {...props} />
+export function CardTitle({
+  as = "h2",
+  className,
+  ...props
+}: React.ComponentProps<"h2"> & { as?: "h2" | "h3" | "h4" }) {
+  const Comp = as
+  return (
+    <Comp
+      data-slot="card-title"
+      className={cn("m-0 text-emph leading-snug font-semibold tracking-[-0.01em] text-card-foreground text-balance", className)}
+      {...props}
+    />
+  )
 }
 export function CardDescription({ className, ...props }: React.ComponentProps<"p">) {
-  return <p data-slot="card-description" className={cn("text-xs text-[color-mix(in_srgb,var(--subtle-foreground)_70%,var(--muted-foreground))]", className)} {...props} />
+  return (
+    <p
+      data-slot="card-description"
+      className={cn("text-small leading-relaxed text-muted-foreground", className)}
+      {...props}
+    />
+  )
 }
 export function CardContent({ className, ...props }: React.ComponentProps<"div">) {
   return <div data-slot="card-content" className={cn("px-[18px] pt-3.5", className)} {...props} />
