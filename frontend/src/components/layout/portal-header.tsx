@@ -4,12 +4,13 @@ import * as React from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { LogIn, LogOut, Menu, Shield, X } from "lucide-react"
+import { CalendarDays, Home, LogIn, LogOut, Menu, Shield, User } from "lucide-react"
 import { useAuth } from "@/contexts/auth-context"
 import { cn } from "@/lib/utils"
 import { UserAccountMenu } from "@/components/layout/user-account-menu"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 
 interface PortalNavLink {
   label: string
@@ -24,9 +25,14 @@ const PORTAL_NAV_LINKS: PortalNavLink[] = [
     match: (p) => p === "/",
   },
   {
-    label: "Hoạt động",
+    label: "Hoạt động CTXH",
     href: "/activities",
     match: (p) => p === "/activities" || p.startsWith("/activities/"),
+  },
+  {
+    label: "Quy trình",
+    href: "/#quy-trinh",
+    match: () => false,
   },
   {
     label: "Quy định 8.0 ngày",
@@ -35,32 +41,37 @@ const PORTAL_NAV_LINKS: PortalNavLink[] = [
   },
 ]
 
-export function PortalHeader() {
+export const PortalHeader = React.memo(function PortalHeader() {
   const pathname = usePathname()
   const { user, isAuthenticated, canAccessAdmin, logout } = useAuth()
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
 
+  const closeMobile = React.useCallback(() => setMobileMenuOpen(false), [])
+
   return (
-    <header className="sticky top-0 z-chrome border-b border-sidebar-border bg-dthu-navy text-white">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
-        {/* Brand (DTHU Kit Faculty Header pattern) */}
-        <Link
-          href="/"
-          className="flex min-w-0 items-center gap-2.5 text-white no-underline"
-        >
+    <header className="sticky top-0 z-chrome border-b-[3px] border-brand-red bg-brand-blue text-brand-white shadow-sm">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:inline-flex focus:min-h-10 focus:items-center focus:rounded-md focus:bg-brand-white focus:px-4 focus:py-2 focus:text-control focus:font-semibold focus:text-brand-blue focus:shadow-lg"
+      >
+        Bỏ qua đến nội dung chính
+      </a>
+      <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between gap-4 px-4 sm:px-6">
+        {/* Institutional Brand */}
+        <Link href="/" className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-md text-brand-white no-underline focus-visible:outline-white">
           <Image
             src="/logokonen.png"
             alt="Logo Trường Đại học Đồng Tháp"
-            width={36}
-            height={36}
+            width={38}
+            height={38}
             priority
-            className="size-9 shrink-0 rounded-full bg-white object-contain p-0.5"
+            className="size-9 shrink-0 rounded-full bg-brand-white object-contain p-0.5"
           />
           <span className="flex min-w-0 flex-col leading-tight">
-            <span className="truncate text-control font-bold tracking-tight text-white">
-              Quản lý hoạt động CTXH
+            <span className="truncate text-control font-bold tracking-tight text-brand-white">
+              Cổng Công tác Xã hội
             </span>
-            <span className="hidden truncate text-micro font-normal text-sidebar-foreground/80 sm:block">
+            <span className="hidden truncate text-micro font-normal text-brand-ice sm:block">
               Trường Đại học Đồng Tháp
             </span>
           </span>
@@ -69,7 +80,7 @@ export function PortalHeader() {
         {/* Desktop Navigation */}
         <nav
           aria-label="Điều hướng chính"
-          className="hidden md:flex shrink-0 items-center gap-1 text-control font-medium"
+          className="hidden shrink-0 items-center gap-1 text-control font-medium md:flex"
         >
           {PORTAL_NAV_LINKS.map((item) => {
             const active = item.match(pathname)
@@ -79,10 +90,10 @@ export function PortalHeader() {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "rounded-md px-3 py-1.5 whitespace-nowrap transition-colors",
+                  "inline-flex min-h-11 items-center rounded-md px-3.5 py-2 whitespace-nowrap no-underline transition-colors focus-visible:outline-white",
                   active
-                    ? "bg-white/15 font-semibold text-white"
-                    : "text-sidebar-foreground hover:bg-white/10 hover:text-white",
+                    ? "bg-brand-blue-dark font-semibold text-brand-white shadow-[inset_0_-2px_0_var(--brand-sky)]"
+                    : "text-brand-white/95 hover:bg-brand-blue-dark hover:text-brand-white",
                 )}
               >
                 {item.label}
@@ -92,17 +103,17 @@ export function PortalHeader() {
         </nav>
 
         {/* Desktop Account / Login */}
-        <div className="hidden md:flex shrink-0 items-center gap-2">
+        <div className="hidden shrink-0 items-center gap-2 md:flex">
           {isAuthenticated && user ? (
-            <UserAccountMenu
-              tone="navy"
-              showAdminLink
-              showHomeLink={pathname !== "/"}
-            />
+            <UserAccountMenu tone="navy" showAdminLink showHomeLink={pathname !== "/"} />
           ) : (
-            <Button asChild size="sm" variant="secondary">
+            <Button
+              asChild
+              size="default"
+              className="border-brand-white bg-brand-white font-semibold text-brand-blue hover:border-brand-ice hover:bg-brand-ice hover:text-brand-blue"
+            >
               <Link href="/login">
-                <LogIn />
+                <LogIn aria-hidden />
                 Đăng nhập
               </Link>
             </Button>
@@ -110,44 +121,52 @@ export function PortalHeader() {
         </div>
 
         {/* Mobile Actions */}
-        <div className="flex md:hidden items-center gap-1">
+        <div className="flex items-center gap-1 md:hidden">
           {isAuthenticated && user && (
-            <UserAccountMenu
-              tone="navy"
-              showAdminLink
-              showHomeLink={pathname !== "/"}
-            />
+            <UserAccountMenu tone="navy" showAdminLink showHomeLink={pathname !== "/"} />
           )}
           <button
             type="button"
-            className="inline-flex size-10 items-center justify-center rounded-md text-white hover:bg-white/10"
-            onClick={() => setMobileMenuOpen((prev) => !prev)}
-            aria-label={mobileMenuOpen ? "Đóng menu điều hướng" : "Mở menu điều hướng"}
+            className="inline-flex size-11 cursor-pointer items-center justify-center rounded-md text-white transition-colors hover:bg-white/10"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="Mở menu điều hướng"
             aria-expanded={mobileMenuOpen}
           >
-            {mobileMenuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
+            <Menu className="size-5" />
           </button>
         </div>
       </div>
 
-      {/* Mobile Dropdown Menu */}
-      {mobileMenuOpen && (
-        <div className="border-t border-sidebar-border bg-dthu-navy-dark px-4 py-3 md:hidden space-y-3">
-          <nav className="flex flex-col gap-1 text-control">
+      {/* Mobile Navigation Drawer (DTHU Kit Sheet) */}
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <SheetContent
+          side="right"
+          className="border-brand-ice/20 bg-brand-blue-dark p-0 text-brand-white"
+        >
+          <SheetHeader className="border-brand-ice/20 px-4 py-4">
+            <SheetTitle className="text-brand-white">Cổng Công tác Xã hội</SheetTitle>
+            <SheetDescription className="text-brand-ice">
+              Trường Đại học Đồng Tháp
+            </SheetDescription>
+          </SheetHeader>
+
+          <nav aria-label="Điều hướng di động" className="flex flex-1 flex-col gap-1 p-3 text-control">
             {PORTAL_NAV_LINKS.map((item) => {
               const active = item.match(pathname)
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  onClick={() => setMobileMenuOpen(false)}
+                  onClick={closeMobile}
+                  aria-current={active ? "page" : undefined}
                   className={cn(
-                    "rounded-md px-2.5 py-2 transition-colors",
+                    "flex min-h-11 items-center gap-2.5 rounded-md px-3.5 py-2.5 no-underline transition-colors focus-visible:outline-white",
                     active
-                      ? "bg-white/15 font-semibold text-white"
-                      : "text-sidebar-foreground hover:bg-white/10 hover:text-white",
+                      ? "bg-brand-blue font-semibold text-brand-white shadow-[inset_3px_0_0_var(--brand-sky)]"
+                      : "text-brand-white/95 hover:bg-brand-blue hover:text-brand-white",
                   )}
                 >
+                  {item.href === "/" ? <Home className="size-4" aria-hidden /> : <CalendarDays className="size-4" aria-hidden />}
                   {item.label}
                 </Link>
               )
@@ -155,23 +174,28 @@ export function PortalHeader() {
             {isAuthenticated && (
               <Link
                 href="/profile"
-                onClick={() => setMobileMenuOpen(false)}
-                className="rounded-md px-2.5 py-2 text-sidebar-foreground hover:bg-white/10 hover:text-white"
+                onClick={closeMobile}
+                className="flex min-h-11 items-center gap-2.5 rounded-md px-3.5 py-2.5 text-brand-white/95 no-underline transition-colors hover:bg-brand-blue hover:text-brand-white focus-visible:outline-white"
               >
-                Hồ sơ cá nhân
+                <User className="size-4" aria-hidden />
+                Hồ sơ & Sổ cái CTXH
               </Link>
             )}
           </nav>
 
-          <Separator className="bg-sidebar-border" />
+          <Separator className="bg-brand-ice/20" />
 
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2 p-4">
             {isAuthenticated && user ? (
               <>
                 {canAccessAdmin && (
-                  <Button asChild size="sm" variant="secondary" className="w-full">
-                    <Link href="/admin" onClick={() => setMobileMenuOpen(false)}>
-                      <Shield />
+                  <Button
+                    asChild
+                    size="sm"
+                    className="w-full border-brand-sky-hover bg-brand-sky-hover text-brand-white hover:bg-brand-blue"
+                  >
+                    <Link href="/admin" onClick={closeMobile}>
+                      <Shield aria-hidden />
                       Trang quản trị
                     </Link>
                   </Button>
@@ -180,26 +204,30 @@ export function PortalHeader() {
                   size="sm"
                   variant="outline"
                   onClick={() => {
-                    setMobileMenuOpen(false)
+                    closeMobile()
                     void logout()
                   }}
-                  className="w-full border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white"
+                  className="w-full border-brand-ice/35 bg-transparent text-brand-white hover:bg-brand-blue hover:text-brand-white"
                 >
-                  <LogOut />
+                  <LogOut aria-hidden />
                   Đăng xuất
                 </Button>
               </>
             ) : (
-              <Button asChild size="sm" variant="secondary" className="w-full">
-                <Link href="/login" onClick={() => setMobileMenuOpen(false)}>
-                  <LogIn />
-                  Đăng nhập
+              <Button
+                asChild
+                size="sm"
+                className="w-full border-brand-red bg-brand-red text-brand-white hover:border-brand-red-hover hover:bg-brand-red-hover"
+              >
+                <Link href="/login" onClick={closeMobile}>
+                  <LogIn aria-hidden />
+                  Đăng nhập tài khoản
                 </Link>
               </Button>
             )}
           </div>
-        </div>
-      )}
+        </SheetContent>
+      </Sheet>
     </header>
   )
-}
+})

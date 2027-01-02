@@ -29,12 +29,15 @@ import {
   type UserListItem,
 } from "@/services/user-service"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { ConfirmDialog } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { PageHead } from "@/components/ui/page-chrome"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { PageHead } from "@/components/ui/page-chrome"
+import { Pagination } from "@/components/ui/pagination"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   Sheet,
   SheetContent,
@@ -42,6 +45,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 
 export default function AdminUsersPage() {
   const { hasPermission } = useAuth()
@@ -95,6 +100,12 @@ export default function AdminUsersPage() {
   const [userFormError, setUserFormError] = React.useState<string | null>(null)
   const [successMsg, setSuccessMsg] = React.useState<string | null>(null)
   const [generatedPasswordBanner, setGeneratedPasswordBanner] = React.useState<string | null>(null)
+  const [confirmAction, setConfirmAction] = React.useState<
+    | { type: "lock"; user: UserListItem }
+    | { type: "delete"; user: UserListItem }
+    | { type: "reset-password"; user: UserListItem }
+    | null
+  >(null)
 
   React.useEffect(() => {
     if (!canManage && !canImport) return
@@ -270,39 +281,34 @@ export default function AdminUsersPage() {
     }
   }
 
-  const handleToggleLock = async (user: UserListItem) => {
-    const action = user.isLocked ? "mở khóa" : "khóa"
-    if (!window.confirm(`Bạn có chắc muốn ${action} tài khoản "${user.fullName}"?`)) return
+  const executeConfirmedAction = async () => {
+    if (!confirmAction) return
+    const { type, user } = confirmAction
     setErrorMsg(null)
     setSuccessMsg(null)
-    try {
-      await userService.setLockStatus(user.id, !user.isLocked)
-      setSuccessMsg(`Đã ${action} tài khoản ${user.fullName}.`)
-      triggerReload()
-    } catch (err) {
-      setErrorMsg(err instanceof ApiError ? err.message : `Không thể ${action} tài khoản.`)
+    if (type === "lock") {
+      const action = user.isLocked ? "mở khóa" : "khóa"
+      try {
+        await userService.setLockStatus(user.id, !user.isLocked)
+        setSuccessMsg(`Đã ${action} tài khoản ${user.fullName}.`)
+        triggerReload()
+      } catch (err) {
+        setErrorMsg(err instanceof ApiError ? err.message : `Không thể ${action} tài khoản.`)
+      }
+      return
     }
-  }
-
-  const handleResetPassword = async (user: UserListItem) => {
-    if (!window.confirm(`Đặt lại mật khẩu ngẫu nhiên mạnh cho "${user.fullName}"?`)) return
-    setErrorMsg(null)
-    setSuccessMsg(null)
-    try {
-      const res = await userService.resetPassword(user.id, "RANDOM_STRONG")
-      setSuccessMsg(`Đã đặt lại mật khẩu cho ${user.fullName}.`)
-      setGeneratedPasswordBanner(
-        `Mật khẩu mới (chỉ hiển thị 1 lần) cho ${user.email}: ${res.generatedPassword}`,
-      )
-    } catch (err) {
-      setErrorMsg(err instanceof ApiError ? err.message : "Không thể đặt lại mật khẩu.")
+    if (type === "reset-password") {
+      try {
+        const res = await userService.resetPassword(user.id, "RANDOM_STRONG")
+        setSuccessMsg(`Đã đặt lại mật khẩu cho ${user.fullName}.`)
+        setGeneratedPasswordBanner(
+          `Mật khẩu mới (chỉ hiển thị 1 lần) cho ${user.email}: ${res.generatedPassword}`,
+        )
+      } catch (err) {
+        setErrorMsg(err instanceof ApiError ? err.message : "Không thể đặt lại mật khẩu.")
+      }
+      return
     }
-  }
-
-  const handleDeleteUser = async (user: UserListItem) => {
-    if (!window.confirm(`Xóa mềm tài khoản "${user.fullName}" (${user.email})?`)) return
-    setErrorMsg(null)
-    setSuccessMsg(null)
     try {
       await userService.deleteUser(user.id)
       setSuccessMsg(`Đã xóa mềm tài khoản ${user.fullName}.`)
@@ -424,10 +430,13 @@ export default function AdminUsersPage() {
             <CardDescription>Lọc nhanh theo MSSV, Họ tên, Email, Khoa, Lớp, Vai trò hoặc trạng thái khóa.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 gap-2 md:grid-cols-5">
-              <div className="relative md:col-span-2">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <div className="space-y-2.5">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
                 <Input
+                  id="users-search"
+                  type="search"
+                  aria-label="Tìm kiếm tài khoản theo MSSV, Họ tên hoặc Email"
                   value={search}
                   onChange={(e) => {
                     setSearch(e.target.value)
@@ -437,111 +446,122 @@ export default function AdminUsersPage() {
                   className="pl-9"
                 />
               </div>
-              <select
-                aria-label="Lọc theo Khoa"
-                value={filterFacultyId}
-                onChange={(e) => {
-                  setFilterFacultyId(e.target.value)
-                  setPage(1)
-                }}
-                className="h-9 rounded-md border border-input bg-card px-3 text-control text-foreground"
-              >
-                <option value="">Tất cả Khoa</option>
-                {faculties.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.code} — {f.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Lọc theo Lớp"
-                value={filterClassId}
-                onChange={(e) => {
-                  setFilterClassId(e.target.value)
-                  setPage(1)
-                }}
-                className="h-9 rounded-md border border-input bg-card px-3 text-control text-foreground"
-              >
-                <option value="">Tất cả Lớp</option>
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.code}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Lọc theo Trạng thái"
-                value={filterLocked}
-                onChange={(e) => {
-                  setFilterLocked(e.target.value as "" | "true" | "false")
-                  setPage(1)
-                }}
-                className="h-9 rounded-md border border-input bg-card px-3 text-control text-foreground"
-              >
-                <option value="">Tất cả Trạng thái</option>
-                <option value="false">Đang hoạt động</option>
-                <option value="true">Đã khóa</option>
-              </select>
-            </div>
 
-            {roles.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-caption text-muted-foreground">Vai trò:</span>
-                <Button
-                  size="sm"
-                  variant={filterRoleId === "" ? "default" : "outline"}
-                  onClick={() => {
-                    setFilterRoleId("")
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                <Select
+                  value={filterFacultyId || "__all__"}
+                  onValueChange={(v) => {
+                    setFilterFacultyId(v === "__all__" ? "" : v)
                     setPage(1)
                   }}
                 >
-                  Tất cả
-                </Button>
-                {roles.map((r) => (
-                  <Button
-                    key={r.id}
-                    size="sm"
-                    variant={filterRoleId === r.id ? "default" : "outline"}
-                    onClick={() => {
-                      setFilterRoleId(r.id)
+                  <SelectTrigger aria-label="Lọc theo Khoa" label="Khoa" active={Boolean(filterFacultyId)}>
+                    <SelectValue placeholder="Tất cả" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">Tất cả Khoa</SelectItem>
+                    {faculties.map((f) => (
+                      <SelectItem key={f.id} value={f.id}>
+                        {f.code} — {f.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                <Select
+                  value={filterClassId || "__all__"}
+                  onValueChange={(v) => {
+                    setFilterClassId(v === "__all__" ? "" : v)
+                    setPage(1)
+                  }}
+                >
+                  <SelectTrigger aria-label="Lọc theo Lớp" label="Lớp" active={Boolean(filterClassId)}>
+                    <SelectValue placeholder="Tất cả" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">Tất cả Lớp</SelectItem>
+                    {classes.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.code}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                {roles.length > 0 && (
+                  <Select
+                    value={filterRoleId || "__all__"}
+                    onValueChange={(v) => {
+                      setFilterRoleId(v === "__all__" ? "" : v)
                       setPage(1)
                     }}
                   >
-                    {r.name}
-                  </Button>
-                ))}
-              </div>
-            )}
+                    <SelectTrigger aria-label="Lọc theo Vai trò" label="Vai trò" active={Boolean(filterRoleId)}>
+                      <SelectValue placeholder="Tất cả" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__all__">Tất cả Vai trò</SelectItem>
+                      {roles.map((r) => (
+                        <SelectItem key={r.id} value={r.id}>
+                          {r.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
 
-            <div className="overflow-x-auto rounded-md border border-border">
+                <Select
+                  value={filterLocked || "__all__"}
+                  onValueChange={(v) => {
+                    setFilterLocked((v === "__all__" ? "" : v) as "" | "true" | "false")
+                    setPage(1)
+                  }}
+                >
+                  <SelectTrigger aria-label="Lọc theo Trạng thái" label="Trạng thái" active={Boolean(filterLocked)}>
+                    <SelectValue placeholder="Tất cả" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">Tất cả Trạng thái</SelectItem>
+                    <SelectItem value="false">Đang hoạt động</SelectItem>
+                    <SelectItem value="true">Đã khóa</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="overflow-hidden rounded-lg border border-border">
               {loading ? (
-                <p className="p-6 text-center text-small text-muted-foreground">Đang tải tài khoản...</p>
+                <div className="space-y-2.5 p-4">
+                  <Skeleton className="h-9 w-full" />
+                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className="h-12 w-full" />
+                </div>
               ) : (
-                <table className="w-full text-left text-small">
-                  <thead className="border-b border-border bg-muted/40 text-caption font-semibold text-muted-foreground">
-                    <tr>
-                      <th className="px-4 py-2.5">Tài khoản</th>
-                      <th className="px-4 py-2.5">Khoa / Lớp</th>
-                      <th className="px-4 py-2.5">Vai trò</th>
-                      <th className="px-4 py-2.5">Trạng thái</th>
-                      <th className="px-4 py-2.5 text-right">Thao tác</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Tài khoản</TableHead>
+                      <TableHead>Khoa / Lớp</TableHead>
+                      <TableHead>Vai trò</TableHead>
+                      <TableHead>Trạng thái</TableHead>
+                      <TableHead className="text-right">Thao tác</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {users.map((u) => (
-                      <tr key={u.id} className="hover:bg-muted/20">
-                        <td className="px-4 py-2.5">
+                      <TableRow key={u.id}>
+                        <TableCell>
                           <div className="font-semibold text-foreground">{u.fullName}</div>
                           <div className="text-caption text-muted-foreground">
                             {u.studentCode ? `${u.studentCode} • ` : ""}
                             {u.email}
                           </div>
-                        </td>
-                        <td className="px-4 py-2.5 text-caption">
+                        </TableCell>
+                        <TableCell className="text-caption">
                           <div>{u.facultyName || "—"}</div>
                           <div className="text-muted-foreground">{u.classCode || "—"}</div>
-                        </td>
-                        <td className="px-4 py-2.5">
+                        </TableCell>
+                        <TableCell>
                           <div className="flex flex-wrap gap-1">
                             {u.roles.map((r) => (
                               <Badge key={`${r.roleId}-${r.facultyId ?? "g"}`} variant="info">
@@ -550,13 +570,13 @@ export default function AdminUsersPage() {
                               </Badge>
                             ))}
                           </div>
-                        </td>
-                        <td className="px-4 py-2.5">
+                        </TableCell>
+                        <TableCell>
                           <Badge variant={u.isLocked ? "destructive" : "success"}>
                             {u.isLocked ? "Đã khóa" : "Hoạt động"}
                           </Badge>
-                        </td>
-                        <td className="px-4 py-2.5 text-right">
+                        </TableCell>
+                        <TableCell className="text-right">
                           <div className="inline-flex gap-1">
                             <Button
                               variant="ghost"
@@ -570,7 +590,7 @@ export default function AdminUsersPage() {
                               variant="ghost"
                               size="icon-sm"
                               title={u.isLocked ? "Mở khóa" : "Khóa tài khoản"}
-                              onClick={() => void handleToggleLock(u)}
+                              onClick={() => setConfirmAction({ type: "lock", user: u })}
                             >
                               {u.isLocked ? <Unlock className="size-4 text-success" /> : <Lock className="size-4 text-warning" />}
                             </Button>
@@ -578,7 +598,7 @@ export default function AdminUsersPage() {
                               variant="ghost"
                               size="icon-sm"
                               title="Reset mật khẩu"
-                              onClick={() => void handleResetPassword(u)}
+                              onClick={() => setConfirmAction({ type: "reset-password", user: u })}
                             >
                               <KeyRound className="size-4" />
                             </Button>
@@ -586,23 +606,23 @@ export default function AdminUsersPage() {
                               variant="ghost"
                               size="icon-sm"
                               title="Xóa mềm tài khoản"
-                              onClick={() => void handleDeleteUser(u)}
+                              onClick={() => setConfirmAction({ type: "delete", user: u })}
                             >
                               <Trash2 className="size-4 text-destructive" />
                             </Button>
                           </div>
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ))}
                     {users.length === 0 && (
-                      <tr>
-                        <td colSpan={5} className="p-6 text-center text-muted-foreground">
+                      <TableRow>
+                        <TableCell colSpan={5} className="p-6 text-center text-muted-foreground">
                           Không tìm thấy tài khoản nào phù hợp.
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     )}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               )}
             </div>
 
@@ -611,26 +631,7 @@ export default function AdminUsersPage() {
                 <span>
                   Trang {page} / {totalPages}
                 </span>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  >
-                    Trước
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={page >= totalPages}
-                    onClick={() => setPage((p) => p + 1)}
-                  >
-                    Sau
-                  </Button>
-                </div>
+                <Pagination page={page} pageCount={totalPages} onPageChange={setPage} />
               </div>
             )}
           </CardContent>
@@ -707,68 +708,80 @@ export default function AdminUsersPage() {
 
             <div className="space-y-1.5">
               <Label htmlFor="u-faculty">Khoa</Label>
-              <select
-                id="u-faculty"
-                value={facultyId}
-                onChange={(e) => setFacultyId(e.target.value)}
-                className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-control text-foreground"
+              <Select
+                value={facultyId || "__none__"}
+                onValueChange={(v) => setFacultyId(v === "__none__" ? "" : v)}
               >
-                <option value="">-- Không chọn --</option>
-                {faculties.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.code} — {f.name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger id="u-faculty" aria-label="Khoa">
+                  <SelectValue placeholder="-- Không chọn --" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">-- Không chọn --</SelectItem>
+                  {faculties.map((f) => (
+                    <SelectItem key={f.id} value={f.id}>
+                      {f.code} — {f.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="u-class">Lớp</Label>
-                <select
-                  id="u-class"
-                  value={classId}
-                  onChange={(e) => setClassId(e.target.value)}
-                  className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-control text-foreground"
+                <Select
+                  value={classId || "__none__"}
+                  onValueChange={(v) => setClassId(v === "__none__" ? "" : v)}
                 >
-                  <option value="">-- Không chọn --</option>
-                  {classes.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.code}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger id="u-class" aria-label="Lớp">
+                    <SelectValue placeholder="-- Không chọn --" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">-- Không chọn --</SelectItem>
+                    {classes.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.code}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="u-cohort">Khóa học</Label>
-                <select
-                  id="u-cohort"
-                  value={cohortId}
-                  onChange={(e) => setCohortId(e.target.value)}
-                  className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-control text-foreground"
+                <Select
+                  value={cohortId || "__none__"}
+                  onValueChange={(v) => setCohortId(v === "__none__" ? "" : v)}
                 >
-                  <option value="">-- Không chọn --</option>
-                  {cohorts.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.code}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger id="u-cohort" aria-label="Khóa học">
+                    <SelectValue placeholder="-- Không chọn --" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">-- Không chọn --</SelectItem>
+                    {cohorts.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.code}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 
             {!editingUserId && (
               <div className="space-y-1.5">
                 <Label htmlFor="u-pwd-mode">Chế độ mật khẩu mặc định</Label>
-                <select
-                  id="u-pwd-mode"
+                <Select
                   value={passwordMode}
-                  onChange={(e) => setPasswordMode(e.target.value as PasswordMode)}
-                  className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-control text-foreground"
+                  onValueChange={(v) => setPasswordMode(v as PasswordMode)}
                 >
-                  <option value="MSSV_AT_FACULTY">&lt;MSSV&gt;@&lt;MãKhoa&gt;</option>
-                  <option value="RANDOM_STRONG">Ngẫu nhiên mạnh (12 ký tự)</option>
-                </select>
+                  <SelectTrigger id="u-pwd-mode" aria-label="Chế độ mật khẩu mặc định">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="MSSV_AT_FACULTY">&lt;MSSV&gt;@&lt;MãKhoa&gt;</SelectItem>
+                    <SelectItem value="RANDOM_STRONG">Ngẫu nhiên mạnh (12 ký tự)</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             )}
 
@@ -790,26 +803,32 @@ export default function AdminUsersPage() {
                     return (
                       <div key={idx} className="flex flex-col gap-1.5 rounded-md border border-border p-2">
                         <div className="flex items-center gap-2">
-                          <select
-                            value={row.roleId}
-                            onChange={(e) => {
-                              const nextRole = roles.find((r) => r.id === e.target.value)
-                              updateRoleAssignmentRow(idx, {
-                                roleId: e.target.value,
-                                facultyId:
-                                  nextRole?.scopeType === "FACULTY"
-                                    ? row.facultyId || faculties[0]?.id || null
-                                    : null,
-                              })
-                            }}
-                            className="h-8 flex-1 rounded-md border border-input bg-card px-2 text-caption text-foreground"
-                          >
-                            {roles.map((r) => (
-                              <option key={r.id} value={r.id}>
-                                {r.name} ({r.scopeType})
-                              </option>
-                            ))}
-                          </select>
+                          <div className="min-w-0 flex-1">
+                            <Select
+                              value={row.roleId}
+                              onValueChange={(nextRoleId) => {
+                                const nextRole = roles.find((r) => r.id === nextRoleId)
+                                updateRoleAssignmentRow(idx, {
+                                  roleId: nextRoleId,
+                                  facultyId:
+                                    nextRole?.scopeType === "FACULTY"
+                                      ? row.facultyId || faculties[0]?.id || null
+                                      : null,
+                                })
+                              }}
+                            >
+                              <SelectTrigger aria-label="Chọn vai trò" className="h-8 text-caption">
+                                <SelectValue placeholder="Chọn vai trò" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {roles.map((r) => (
+                                  <SelectItem key={r.id} value={r.id}>
+                                    {r.name} ({r.scopeType})
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
                           <Button
                             type="button"
                             size="icon-sm"
@@ -821,21 +840,24 @@ export default function AdminUsersPage() {
                           </Button>
                         </div>
                         {needsFaculty && (
-                          <select
-                            required
-                            value={row.facultyId ?? ""}
-                            onChange={(e) =>
-                              updateRoleAssignmentRow(idx, { facultyId: e.target.value || null })
+                          <Select
+                            value={row.facultyId ?? "__none__"}
+                            onValueChange={(v) =>
+                              updateRoleAssignmentRow(idx, { facultyId: v === "__none__" ? null : v })
                             }
-                            className="h-8 w-full rounded-md border border-input bg-card px-2 text-caption text-foreground"
                           >
-                            <option value="">-- Chọn Khoa áp dụng --</option>
-                            {faculties.map((f) => (
-                              <option key={f.id} value={f.id}>
-                                {f.code} — {f.name}
-                              </option>
-                            ))}
-                          </select>
+                            <SelectTrigger aria-label="Chọn Khoa áp dụng" className="h-8 text-caption">
+                              <SelectValue placeholder="-- Chọn Khoa áp dụng --" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__none__">-- Chọn Khoa áp dụng --</SelectItem>
+                              {faculties.map((f) => (
+                                <SelectItem key={f.id} value={f.id}>
+                                  {f.code} — {f.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
                         )}
                       </div>
                     )
@@ -879,34 +901,39 @@ export default function AdminUsersPage() {
             </Button>
 
             <div className="space-y-1.5">
-              <Label htmlFor="imp-class">Chọn Lớp</Label>
-              <select
-                id="imp-class"
-                required
-                value={importClassId}
-                onChange={(e) => setImportClassId(e.target.value)}
-                className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-control text-foreground"
+              <Label htmlFor="imp-class" required>Chọn Lớp</Label>
+              <Select
+                value={importClassId || "__none__"}
+                onValueChange={(v) => setImportClassId(v === "__none__" ? "" : v)}
               >
-                <option value="">-- Chọn Lớp --</option>
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.code} — {c.name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger id="imp-class" aria-label="Chọn Lớp">
+                  <SelectValue placeholder="-- Chọn Lớp --" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">-- Chọn Lớp --</SelectItem>
+                  {classes.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.code} — {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="space-y-1.5">
               <Label htmlFor="imp-mode">Chế độ mật khẩu mặc định</Label>
-              <select
-                id="imp-mode"
+              <Select
                 value={importPasswordMode}
-                onChange={(e) => setImportPasswordMode(e.target.value as PasswordMode)}
-                className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-control text-foreground"
+                onValueChange={(v) => setImportPasswordMode(v as PasswordMode)}
               >
-                <option value="MSSV_AT_FACULTY">&lt;MSSV&gt;@&lt;MãKhoa&gt;</option>
-                <option value="RANDOM_STRONG">Ngẫu nhiên mạnh (12 ký tự)</option>
-              </select>
+                <SelectTrigger id="imp-mode" aria-label="Chế độ mật khẩu mặc định">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="MSSV_AT_FACULTY">&lt;MSSV&gt;@&lt;MãKhoa&gt;</SelectItem>
+                  <SelectItem value="RANDOM_STRONG">Ngẫu nhiên mạnh (12 ký tự)</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="space-y-1.5">
@@ -958,6 +985,50 @@ export default function AdminUsersPage() {
           </form>
         </SheetContent>
       </Sheet>
+
+      {/* DTHU Kit AlertDialog Confirmation for Lock / Delete / Reset Password */}
+      <ConfirmDialog
+        open={confirmAction !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmAction(null)
+        }}
+        title={
+          confirmAction?.type === "delete"
+            ? "Xác nhận xóa mềm tài khoản?"
+            : confirmAction?.type === "lock"
+              ? confirmAction.user.isLocked
+                ? "Xác nhận mở khóa tài khoản?"
+                : "Xác nhận khóa tài khoản?"
+              : "Đặt lại mật khẩu tài khoản?"
+        }
+        description={
+          confirmAction?.type === "delete"
+            ? `Bạn có chắc chắn muốn xóa mềm tài khoản "${confirmAction.user.fullName}" (${confirmAction.user.email})? Tài khoản sẽ không thể đăng nhập hệ thống nữa.`
+            : confirmAction?.type === "lock"
+              ? confirmAction.user.isLocked
+                ? `Mở khóa cho tài khoản "${confirmAction.user.fullName}" để người dùng có thể đăng nhập trở lại.`
+                : `Khóa tài khoản "${confirmAction.user.fullName}" (${confirmAction.user.email}) sẽ ngăn người dùng truy cập hệ thống ngay lập tức.`
+              : confirmAction
+                ? `Hệ thống sẽ sinh mật khẩu tạm ngẫu nhiên mạnh mới cho "${confirmAction.user.fullName}" và yêu cầu đổi ở lần đăng nhập kế tiếp.`
+                : undefined
+        }
+        confirmLabel={
+          confirmAction?.type === "delete"
+            ? "Xóa tài khoản"
+            : confirmAction?.type === "lock"
+              ? confirmAction.user.isLocked
+                ? "Mở khóa"
+                : "Khóa tài khoản"
+              : "Đặt lại mật khẩu"
+        }
+        variant={
+          confirmAction?.type === "delete" ||
+          (confirmAction?.type === "lock" && !confirmAction.user.isLocked)
+            ? "destructive"
+            : "default"
+        }
+        onConfirm={executeConfirmedAction}
+      />
     </div>
   )
 }

@@ -22,8 +22,10 @@ import { PortalHeader } from "@/components/layout/portal-header"
 import { SocialWorkHistoryList } from "@/components/profile/social-work-history-list"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
+import { PageBreadcrumb } from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { PageHead } from "@/components/ui/page-chrome"
@@ -180,30 +182,44 @@ export default function ProfilePage() {
 
   if (isLoading) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-frame text-muted-foreground">
-        Đang tải hồ sơ cá nhân...
-      </main>
+      <div className="min-h-screen flex flex-col bg-frame text-foreground">
+        <PortalHeader />
+        <main id="main-content" tabIndex={-1} className="flex flex-1 flex-col items-center justify-center px-4 py-10 text-muted-foreground outline-none">
+          <h1 className="sr-only">Hồ sơ cá nhân &amp; Sổ cái CTXH</h1>
+          <p className="text-body">Đang tải hồ sơ cá nhân...</p>
+        </main>
+        <PortalFooter />
+      </div>
     )
   }
 
   if (!isAuthenticated) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-frame px-4 py-10">
-        <Card className="w-full max-w-[420px]">
-          <CardHeader>
-            <CardTitle>Yêu cầu đăng nhập</CardTitle>
-            <CardDescription>Vui lòng đăng nhập để xem hồ sơ và tiến độ CTXH của bạn.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex gap-2">
-            <Button asChild>
-              <Link href="/login">Đăng nhập</Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link href="/">Về Trang chủ</Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </main>
+      <div className="min-h-screen flex flex-col bg-frame text-foreground">
+        <PortalHeader />
+        <main id="main-content" tabIndex={-1} className="mx-auto flex w-full max-w-[1240px] flex-1 flex-col gap-5 px-4 py-6 outline-none sm:px-6">
+          <PageBreadcrumb items={[{ label: "Trang chủ", href: "/" }, { label: "Hồ sơ cá nhân & Sổ cái CTXH" }]} />
+          <Card>
+            <EmptyState
+              icon={<UserIcon />}
+              title="Đăng nhập để xem hồ sơ & Sổ cái CTXH"
+              titleAs="h1"
+              description="Vui lòng đăng nhập bằng tài khoản sinh viên hoặc cán bộ DTHU để xem tiến độ tích lũy 8.0 ngày Công tác xã hội."
+              action={
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button asChild>
+                    <Link href="/login">Đăng nhập ngay</Link>
+                  </Button>
+                  <Button asChild variant="outline">
+                    <Link href="/">Về Trang chủ</Link>
+                  </Button>
+                </div>
+              }
+            />
+          </Card>
+        </main>
+        <PortalFooter />
+      </div>
     )
   }
 
@@ -211,7 +227,8 @@ export default function ProfilePage() {
     <div className="min-h-screen flex flex-col bg-frame text-foreground">
       <PortalHeader />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 py-6">
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 py-6 outline-none">
+        <PageBreadcrumb items={[{ label: "Trang chủ", href: "/" }, { label: "Hồ sơ cá nhân & Sổ cái CTXH" }]} />
         <PageHead
           title="Hồ sơ cá nhân & Sổ cái CTXH"
           description="Cập nhật thông tin liên hệ, đổi mật khẩu và theo dõi tiến độ tích lũy 8.0 ngày Công tác xã hội."
@@ -266,13 +283,14 @@ export default function ProfilePage() {
                       <div className="min-w-0 space-y-1">
                         <p className="truncate font-semibold text-foreground">{profile?.fullName}</p>
                         <p className="truncate text-caption text-muted-foreground">{profile?.email}</p>
-                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-caption font-medium hover:bg-muted/40">
-                          <Upload className="size-3.5" />
+                        <label className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-small font-medium text-foreground transition-colors focus-within:ring-2 focus-within:ring-ring hover:bg-secondary">
+                          <Upload className="size-4" aria-hidden />
                           <span>{uploadingAvatar ? "Đang tải lên..." : "Đổi ảnh đại diện"}</span>
                           <input
                             type="file"
                             accept="image/png,image/jpeg,image/webp"
-                            className="hidden"
+                            className="sr-only"
+                            aria-label="Chọn ảnh đại diện mới"
                             disabled={uploadingAvatar}
                             onChange={(e) => void handleAvatarUpload(e)}
                           />

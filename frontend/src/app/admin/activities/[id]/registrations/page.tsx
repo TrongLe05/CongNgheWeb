@@ -25,7 +25,13 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Input } from "@/components/ui/input"
+import { NativeSelect } from "@/components/ui/native-select"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 type RegTab = "registered" | "separate" | "waitlist" | "cancel_pending"
 
@@ -286,7 +292,7 @@ export default function AdminActivityRegistrationsPage() {
 
             {whitelists.map((rule, idx) => (
               <div key={idx} className="grid grid-cols-1 gap-2 rounded-md border border-border p-3 md:grid-cols-6">
-                <select
+                <NativeSelect
                   value={rule.ruleType}
                   onChange={(e) =>
                     setWhitelists((p) => {
@@ -295,13 +301,12 @@ export default function AdminActivityRegistrationsPage() {
                       return next
                     })
                   }
-                  className="h-9 rounded-md border border-input bg-card px-2 text-small"
                 >
                   <option value="COHORT">COHORT</option>
                   <option value="FACULTY">FACULTY</option>
                   <option value="ROLE">ROLE</option>
                   <option value="USER">USER</option>
-                </select>
+                </NativeSelect>
                 <Input
                   value={rule.targetValue}
                   placeholder="Giá trị (vd: K23)"
@@ -324,14 +329,13 @@ export default function AdminActivityRegistrationsPage() {
                     })
                   }
                 />
-                <label className="flex items-center gap-1.5 text-caption">
-                  <input
-                    type="checkbox"
+                <label className="flex cursor-pointer items-center gap-1.5 text-caption">
+                  <Checkbox
                     checked={rule.isSeparateQuota}
-                    onChange={(e) =>
+                    onCheckedChange={(v) =>
                       setWhitelists((p) => {
                         const next = [...p]
-                        next[idx] = { ...next[idx], isSeparateQuota: e.target.checked }
+                        next[idx] = { ...next[idx], isSeparateQuota: Boolean(v) }
                         return next
                       })
                     }
@@ -378,22 +382,16 @@ export default function AdminActivityRegistrationsPage() {
         </Card>
       )}
 
-      {/* Tabs & Search */}
+      {/* Tabs & Search (DTHU Kit Tabs) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap rounded-lg border border-border bg-card p-1">
-          <Button type="button" size="sm" variant={tab === "registered" ? "default" : "ghost"} onClick={() => setTab("registered")}>
-            Đã đăng ký
-          </Button>
-          <Button type="button" size="sm" variant={tab === "separate" ? "default" : "ghost"} onClick={() => setTab("separate")}>
-            Suất riêng (Whitelist)
-          </Button>
-          <Button type="button" size="sm" variant={tab === "waitlist" ? "default" : "ghost"} onClick={() => setTab("waitlist")}>
-            Danh sách chờ
-          </Button>
-          <Button type="button" size="sm" variant={tab === "cancel_pending" ? "default" : "ghost"} onClick={() => setTab("cancel_pending")}>
-            Chờ duyệt hủy / xin phép
-          </Button>
-        </div>
+        <Tabs value={tab} onValueChange={(v) => setTab(v as RegTab)}>
+          <TabsList variant="segmented">
+            <TabsTrigger value="registered">Đã đăng ký</TabsTrigger>
+            <TabsTrigger value="separate">Suất riêng (Whitelist)</TabsTrigger>
+            <TabsTrigger value="waitlist">Danh sách chờ</TabsTrigger>
+            <TabsTrigger value="cancel_pending">Chờ duyệt hủy / xin phép</TabsTrigger>
+          </TabsList>
+        </Tabs>
 
         <div className="flex items-center gap-3">
           <span className="text-small text-muted-foreground">Tổng: {totalCount}</span>
@@ -406,56 +404,64 @@ export default function AdminActivityRegistrationsPage() {
         </div>
       </div>
 
-      {/* Table */}
-      <Card>
-        <CardContent className="p-0 overflow-x-auto">
-          <table className="w-full text-left text-small">
-            <thead className="border-b border-border bg-muted/40 text-caption uppercase text-muted-foreground">
-              <tr>
-                <th className="px-4 py-3">MSSV / Họ tên</th>
-                <th className="px-4 py-3">Lớp / Khoa</th>
-                <th className="px-4 py-3">Loại</th>
-                <th className="px-4 py-3">Trạng thái</th>
-                {tab === "cancel_pending" && <th className="px-4 py-3">Lý do & Minh chứng</th>}
-                <th className="px-4 py-3 text-right">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {loading ? (
-                <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
-                    Đang tải danh sách đăng ký...
-                  </td>
-                </tr>
-              ) : items.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
-                    Chưa có sinh viên nào trong mục này.
-                  </td>
-                </tr>
-              ) : (
-                items.map((reg) => (
-                  <tr key={reg.id} className="hover:bg-muted/20">
-                    <td className="px-4 py-3">
+      {/* Table (DTHU Kit Table) */}
+      <Card className="overflow-hidden pb-0">
+        <CardContent className="p-0">
+          {loading ? (
+            <div className="space-y-2.5 p-4">
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+            </div>
+          ) : items.length === 0 ? (
+            <EmptyState
+              icon={<ShieldCheck />}
+              title="Chưa có sinh viên nào trong mục này"
+              description="Thử chuyển tab trạng thái đăng ký khác hoặc xóa từ khóa tìm kiếm."
+            />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>MSSV / Họ tên</TableHead>
+                  <TableHead>Lớp / Khoa</TableHead>
+                  <TableHead>Loại</TableHead>
+                  <TableHead>Trạng thái</TableHead>
+                  {tab === "cancel_pending" && <TableHead>Lý do & Minh chứng</TableHead>}
+                  <TableHead className="text-right">Thao tác</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {items.map((reg) => (
+                  <TableRow key={reg.id}>
+                    <TableCell>
                       <p className="font-semibold text-foreground">{reg.fullName}</p>
                       <p className="text-caption text-muted-foreground">
                         {reg.studentCode || "—"} · {reg.email}
                       </p>
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
                       <p>{reg.className || "—"}</p>
                       <p className="text-caption">{reg.facultyName || "—"}</p>
-                    </td>
-                    <td className="px-4 py-3">
+                    </TableCell>
+                    <TableCell>
                       <Badge variant="outline">{reg.registrationType}</Badge>
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge variant={reg.status === "REGISTERED" ? "success" : reg.status === "CANCEL_PENDING" || reg.status === "WAITLISTED" ? "warning" : "secondary"}>
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={
+                          reg.status === "REGISTERED"
+                            ? "success"
+                            : reg.status === "CANCEL_PENDING" || reg.status === "WAITLISTED"
+                              ? "warning"
+                              : "secondary"
+                        }
+                      >
                         {REGISTRATION_STATUS_LABELS[reg.status] ?? reg.status}
                       </Badge>
-                    </td>
+                    </TableCell>
                     {tab === "cancel_pending" && (
-                      <td className="px-4 py-3 space-y-1">
+                      <TableCell className="space-y-1">
                         <p className="text-small text-foreground">{reg.cancelReason || "—"}</p>
                         {reg.cancelEvidenceUrls.length > 0 && (
                           <div className="flex flex-wrap gap-1.5">
@@ -473,9 +479,9 @@ export default function AdminActivityRegistrationsPage() {
                             ))}
                           </div>
                         )}
-                      </td>
+                      </TableCell>
                     )}
-                    <td className="px-4 py-3">
+                    <TableCell>
                       <div className="flex flex-wrap justify-end gap-1.5">
                         {reg.status === "CANCEL_PENDING" ? (
                           <>
@@ -514,12 +520,12 @@ export default function AdminActivityRegistrationsPage() {
                           )
                         )}
                       </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
         </CardContent>
       </Card>
     </div>

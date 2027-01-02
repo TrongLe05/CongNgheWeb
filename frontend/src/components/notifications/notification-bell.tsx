@@ -105,7 +105,7 @@ export function NotificationBell({ tone = "light" }: { tone?: "light" | "navy" }
       <Button
         type="button"
         variant="ghost"
-        size="icon-sm"
+        size="icon"
         onClick={() => {
           const next = !open
           setOpen(next)
@@ -113,7 +113,7 @@ export function NotificationBell({ tone = "light" }: { tone?: "light" | "navy" }
         }}
         aria-label="Thông báo"
         className={cn(
-          "relative size-9 rounded-md",
+          "relative size-11 rounded-md",
           tone === "navy"
             ? "text-white hover:bg-white/10 hover:text-white"
             : "text-primary hover:bg-primary/[0.06] hover:text-primary",

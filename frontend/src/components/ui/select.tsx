@@ -19,7 +19,7 @@ export function SelectTrigger({ className, children, label, active, ...props }: 
       data-slot="select-trigger"
       data-active={active || undefined}
       className={cn(
-        "group/sel flex h-9 w-full coarse:h-11 coarse:text-base cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background pr-1.5 pl-[11px] text-left text-body leading-[22px] whitespace-nowrap text-foreground transition-[border-color,box-shadow] duration-[120ms] outline-none hover:border-muted-foreground focus-visible:border-primary focus-visible:shadow-focus-field data-[state=open]:border-primary data-[state=open]:shadow-[0_0_0_3px_color-mix(in_srgb,var(--primary)_12%,transparent)] disabled:cursor-not-allowed disabled:bg-secondary disabled:text-subtle-foreground aria-invalid:border-destructive data-[placeholder]:text-subtle-foreground [&>span:not([data-slot])]:min-w-0 [&>span:not([data-slot])]:flex-1 [&>span:not([data-slot])]:truncate [&>span:not([data-slot])]:text-left",
+        "group/sel flex h-11 w-full cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background pr-2 pl-3 text-left text-control leading-[22px] whitespace-nowrap text-foreground transition-[border-color,box-shadow] duration-[120ms] outline-none hover:border-muted-foreground focus-visible:border-primary focus-visible:shadow-focus-field data-[state=open]:border-primary data-[state=open]:shadow-[0_0_0_3px_color-mix(in_srgb,var(--primary)_12%,transparent)] disabled:cursor-not-allowed disabled:bg-secondary disabled:text-subtle-foreground aria-invalid:border-destructive data-[placeholder]:text-subtle-foreground [&>span:not([data-slot])]:min-w-0 [&>span:not([data-slot])]:flex-1 [&>span:not([data-slot])]:truncate [&>span:not([data-slot])]:text-left",
         label !== undefined && "pr-1 text-control font-bold data-[active]:border-[color-mix(in_srgb,var(--primary)_22%,var(--background))] data-[active]:bg-accent",
         className,
       )}
@@ -55,7 +55,7 @@ export function SelectItem({ className, children, ...props }: React.ComponentPro
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "relative flex min-h-[34px] w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-[7px] text-control leading-[1.35] text-muted-foreground outline-none select-none [overflow-wrap:anywhere] data-[highlighted]:bg-secondary data-[highlighted]:text-foreground data-[state=checked]:bg-accent data-[state=checked]:font-semibold data-[state=checked]:text-primary data-[state=checked]:data-[highlighted]:bg-[color-mix(in_srgb,var(--primary)_22%,var(--background))] data-[disabled]:pointer-events-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+        "relative flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-control leading-[1.35] text-foreground outline-none select-none [overflow-wrap:anywhere] data-[highlighted]:bg-secondary data-[highlighted]:text-foreground data-[state=checked]:bg-accent data-[state=checked]:font-semibold data-[state=checked]:text-primary data-[state=checked]:data-[highlighted]:bg-[color-mix(in_srgb,var(--primary)_22%,var(--background))] data-[disabled]:pointer-events-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
         className,
       )}
       {...props}
